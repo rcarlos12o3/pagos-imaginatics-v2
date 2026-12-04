@@ -31,10 +31,11 @@ class ReporteFinancieroService
     ];
 
     /**
-     * Desde este mes cada pago guarda qué vencimiento cubrió (pago_aplicaciones).
+     * Desde este mes se sabe qué vencimiento cubrió cada pago (pago_aplicaciones; los pagos
+     * del sistema anterior se reconstruyen con pagos:reconstruir-aplicaciones).
      * Antes no hay ese dato: esos meses se muestran "sin datos" en el reporte por vencimiento.
      */
-    public const INICIO_SEGUIMIENTO_VENCIMIENTOS = '2026-12-01';
+    public const INICIO_SEGUIMIENTO_VENCIMIENTOS = '2026-11-01';
 
     private CarbonImmutable $hoy;
     private CarbonImmutable $inicioSeguimiento;
