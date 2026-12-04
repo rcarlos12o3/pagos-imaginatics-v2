@@ -212,28 +212,34 @@
                             <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
                                 {{ $pago->banco ?? '-' }}
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium space-x-2">
-                                <button @click="$dispatch('ver-detalle-pago', { id: {{ $pago->id }} })"
-                                        class="text-blue-600 hover:text-blue-900">Ver</button>
+                            <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
                                 @if($pago->estaAnulado())
-                                    <span class="text-xs text-gray-400 italic"
+                                    <span class="mr-1 text-xs text-gray-400 italic"
                                           title="Anulado por {{ $pago->anulado_por }} el {{ $pago->anulado_en?->format('d/m/Y H:i') }}: {{ $pago->motivo_anulacion }}">
                                         Anulado
                                     </span>
-                                @else
-                                    <a href="{{ route('pagos.edit', $pago) }}"
-                                       class="text-indigo-600 hover:text-indigo-900">Editar</a>
-                                    <button type="button"
-                                            @click="$dispatch('anular-pago', {
-                                                url: @js(route('pagos.anular', $pago)),
-                                                id: {{ $pago->id }},
-                                                cliente: @js($pago->cliente->razon_social),
-                                                monto: @js($pago->simbolo_moneda . ' ' . number_format($pago->monto_pagado, 2))
-                                            })"
-                                            class="text-red-600 hover:text-red-900">
-                                        Anular
-                                    </button>
                                 @endif
+                                <x-menu-acciones>
+                                    <x-menu-acciones.item icono="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" color="text-blue-600"
+                                        @click="$dispatch('ver-detalle-pago', { id: {{ $pago->id }} })">
+                                        Ver detalle
+                                    </x-menu-acciones.item>
+                                    @unless($pago->estaAnulado())
+                                        <x-menu-acciones.item href="{{ route('pagos.edit', $pago) }}" icono="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" color="text-indigo-600">
+                                            Editar
+                                        </x-menu-acciones.item>
+                                        <div class="my-1 border-t border-gray-100" role="separator"></div>
+                                        <x-menu-acciones.item icono="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" peligro
+                                            @click="$dispatch('anular-pago', {
+                                                url: {{ \Illuminate\Support\Js::from(route('pagos.anular', $pago)) }},
+                                                id: {{ $pago->id }},
+                                                cliente: {{ \Illuminate\Support\Js::from($pago->cliente->razon_social) }},
+                                                monto: {{ \Illuminate\Support\Js::from($pago->simbolo_moneda . ' ' . number_format($pago->monto_pagado, 2)) }}
+                                            })">
+                                            Anular pago
+                                        </x-menu-acciones.item>
+                                    @endunless
+                                </x-menu-acciones>
                             </td>
                         </tr>
                     @empty

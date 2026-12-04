@@ -254,11 +254,16 @@ class PagosTest extends TestCase
             ->assertSee('El monto no se puede editar');
 
         $this->post(route('pagos.anular', $pago), ['motivo_anulacion' => 'Prueba de vista']);
+        $this->pagar(['monto_pagado' => '5.00', 'servicios_pagados' => [$a->id], 'fecha_pago' => now()->format('Y-m-d')]);
 
         $this->get(route('pagos.index'))
             ->assertOk()
             ->assertSee('Anulado')
-            ->assertSee('Anular pago #', false);
+            ->assertSee('Anular pago #', false)
+            // Directivas Blade dentro de atributos de componentes no se compilan: no deben llegar al HTML
+            ->assertDontSee('@js(', false);
+
+        $this->get(route('pagos.create', ['cliente_id' => $this->clienteId]))->assertDontSee('@js(', false);
     }
 
     public function test_moneda_del_pago_sale_del_servicio_o_del_formulario(): void

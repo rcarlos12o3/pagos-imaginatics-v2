@@ -242,7 +242,8 @@
                 Cancelar
             </a>
             <button type="submit"
-                    :disabled="enviando"
+                    :disabled="enviando || (serviciosSeleccionados.length > 1 && diferenciaAsignada() !== 0)"
+                    :title="serviciosSeleccionados.length > 1 && diferenciaAsignada() !== 0 ? 'La suma aplicada a los servicios debe ser igual al monto pagado' : ''"
                     class="px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 <span x-show="!enviando">Registrar Pago</span>
                 <span x-show="enviando" style="display: none;">Registrando...</span>
