@@ -14,8 +14,10 @@
 
 @section('content')
 <div class="max-w-3xl">
-    <form action="{{ route('pagos.store') }}" method="POST" class="bg-white shadow-sm rounded-lg p-6 space-y-6" x-data="pagoForm()">
+    <form action="{{ route('pagos.store') }}" method="POST" class="bg-white shadow-sm rounded-lg p-6 space-y-6" x-data="pagoForm()" @submit="enviando = true">
         @csrf
+        <!-- Identifica este envío del formulario: evita registrar dos veces el mismo pago -->
+        <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
 
         <!-- Aviso de pago duplicado -->
         @if(session('pago_duplicado'))
@@ -73,27 +75,58 @@
                 <label class="block text-sm font-medium text-gray-700 mb-2">Servicios a Pagar</label>
                 <div class="space-y-2">
                     @foreach($serviciosSeleccionados as $servicio)
-                        <div class="flex items-center p-3 bg-gray-50 rounded-lg">
-                            <input type="checkbox"
-                                   name="servicios_pagados[]"
-                                   value="{{ $servicio->id }}"
-                                   x-model="serviciosSeleccionados"
-                                   @change="calcularTotal()"
-                                   class="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            <label class="ml-3 flex-1">
-                                <div class="text-sm font-medium text-gray-900">{{ $servicio->catalogoServicio->nombre }}</div>
-                                <div class="text-sm text-gray-500">
-                                    {{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }} -
-                                    {{ ucfirst($servicio->periodo_facturacion) }} -
-                                    Vence: {{ $servicio->fecha_vencimiento->format('d/m/Y') }}
+                        @php $saldo = max(0, (float) $servicio->precio - (float) $servicio->monto_abonado); @endphp
+                        <div class="p-3 bg-gray-50 rounded-lg">
+                            <div class="flex items-center">
+                                <input type="checkbox"
+                                       id="servicio-{{ $servicio->id }}"
+                                       name="servicios_pagados[]"
+                                       value="{{ $servicio->id }}"
+                                       x-model="serviciosSeleccionados"
+                                       @change="calcularTotal()"
+                                       class="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <label for="servicio-{{ $servicio->id }}" class="ml-3 flex-1">
+                                    <div class="text-sm font-medium text-gray-900">{{ $servicio->catalogoServicio->nombre }}</div>
+                                    <div class="text-sm text-gray-500">
+                                        {{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }} -
+                                        {{ ucfirst($servicio->periodo_facturacion) }} -
+                                        Vence: {{ $servicio->fecha_vencimiento?->format('d/m/Y') ?? '—' }}
+                                    </div>
+                                    @if((float) $servicio->monto_abonado > 0)
+                                        <div class="text-xs text-orange-600">
+                                            Abonado: {{ number_format($servicio->monto_abonado, 2) }} — Saldo: {{ number_format($saldo, 2) }}
+                                        </div>
+                                    @endif
+                                </label>
+                                <div class="text-sm font-bold text-gray-900 whitespace-nowrap">
+                                    {{ $servicio->moneda }} {{ number_format($saldo, 2) }}
                                 </div>
-                            </label>
-                            <div class="text-sm font-bold text-gray-900" x-data="{ precio: {{ $servicio->precio }}, moneda: '{{ $servicio->moneda }}' }">
-                                <span x-text="moneda"></span> <span x-text="precio.toFixed(2)"></span>
+                            </div>
+
+                            <!-- Monto a aplicar a este servicio (solo cuando el pago cubre varios servicios) -->
+                            <div class="mt-2 ml-7 flex items-center gap-2"
+                                 x-show="serviciosSeleccionados.length > 1 && serviciosSeleccionados.includes('{{ $servicio->id }}')"
+                                 style="display: none;">
+                                <label class="text-xs text-gray-600">Monto aplicado ({{ $servicio->moneda }}):</label>
+                                <input type="number" step="0.01" min="0"
+                                       name="asignaciones[{{ $servicio->id }}]"
+                                       x-model="asignaciones['{{ $servicio->id }}']"
+                                       :disabled="!serviciosSeleccionados.includes('{{ $servicio->id }}')"
+                                       class="w-36 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
                             </div>
                         </div>
                     @endforeach
                 </div>
+
+                <p class="mt-2 text-sm" x-show="serviciosSeleccionados.length > 1" style="display: none;"
+                   :class="diferenciaAsignada() === 0 ? 'text-green-700' : 'text-red-600'">
+                    Suma aplicada: <span x-text="sumaAsignada().toFixed(2)"></span>
+                    de <span x-text="(parseFloat(montoPagado) || 0).toFixed(2)"></span>
+                    <span x-show="diferenciaAsignada() !== 0">— debe ser igual al monto pagado</span>
+                </p>
+                @error('asignaciones')
+                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                @enderror
             </div>
         @endif
 
@@ -102,20 +135,20 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">Monto Pagado *</label>
             <input type="number" step="0.01" name="monto_pagado" value="{{ old('monto_pagado') }}"
                    x-model="montoPagado"
-                   required min="0"
+                   required min="0.01"
                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
             @error('monto_pagado')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
             @enderror
             <p class="mt-1 text-sm text-gray-500" x-show="montoSugerido > 0">
-                Monto sugerido: <span x-text="'S/ ' + montoSugerido.toFixed(2)" class="font-medium"></span>
+                Saldo pendiente de lo seleccionado: <span x-text="moneda + ' ' + montoSugerido.toFixed(2)" class="font-medium"></span>
             </p>
         </div>
 
         <!-- Fecha de Pago -->
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Fecha de Pago *</label>
-            <input type="date" name="fecha_pago" value="{{ old('fecha_pago', date('Y-m-d')) }}" required
+            <input type="date" name="fecha_pago" value="{{ old('fecha_pago', now()->format('Y-m-d')) }}" max="{{ now()->format('Y-m-d') }}" required
                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
             @error('fecha_pago')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
@@ -193,8 +226,10 @@
                 Cancelar
             </a>
             <button type="submit"
-                    class="px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700">
-                Registrar Pago
+                    :disabled="enviando"
+                    class="px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                <span x-show="!enviando">Registrar Pago</span>
+                <span x-show="enviando" style="display: none;">Registrando...</span>
             </button>
         </div>
     </form>
@@ -202,13 +237,30 @@
 
 @push('scripts')
 <script>
+@php
+    // Saldo pendiente (precio - abonado) de cada servicio
+    $serviciosJs = $serviciosSeleccionados->map(fn ($s) => [
+        'id' => (string) $s->id,
+        'saldo' => max(0, round((float) $s->precio - (float) $s->monto_abonado, 2)),
+        'moneda' => $s->moneda,
+    ])->values();
+    $asignacionesIniciales = (object) old('asignaciones', $serviciosSeleccionados->mapWithKeys(fn ($s) => [
+        (string) $s->id => number_format(max(0, (float) $s->precio - (float) $s->monto_abonado), 2, '.', ''),
+    ])->all());
+    $seleccionInicial = array_map('strval', old('servicios_pagados', $serviciosSeleccionados->pluck('id')->toArray()));
+@endphp
 function pagoForm() {
+    const servicios = @json($serviciosJs);
+
     return {
-        serviciosSeleccionados: @json(array_map('strval', old('servicios_pagados', $serviciosSeleccionados->pluck('id')->toArray()))),
+        serviciosSeleccionados: @json($seleccionInicial),
+        asignaciones: @json($asignacionesIniciales),
         metodoPago: '{{ old("metodo_pago") }}',
         banco: '{{ old("banco") }}',
-        montoPagado: {{ old('monto_pagado', 0) }},
+        montoPagado: {{ (float) old('monto_pagado', 0) }},
         montoSugerido: 0,
+        moneda: 'S/',
+        enviando: false,
 
         init() {
             this.calcularTotal();
@@ -226,23 +278,23 @@ function pagoForm() {
         },
 
         calcularTotal() {
-            // Calcular monto sugerido basado en servicios seleccionados
-            const servicios = @json($serviciosSeleccionados->map(function($s) {
-                return ['id' => $s->id, 'precio' => $s->precio];
-            }));
-
-            this.montoSugerido = 0;
-            this.serviciosSeleccionados.forEach(id => {
-                const servicio = servicios.find(s => s.id == id);
-                if (servicio) {
-                    this.montoSugerido += parseFloat(servicio.precio);
-                }
-            });
+            const seleccionados = servicios.filter(s => this.serviciosSeleccionados.includes(s.id));
+            this.montoSugerido = seleccionados.reduce((t, s) => t + s.saldo, 0);
+            this.moneda = seleccionados.length && seleccionados[0].moneda === 'USD' ? 'USD' : 'S/';
 
             // Actualizar monto pagado si está vacío
             if (!this.montoPagado || this.montoPagado == 0) {
-                this.montoPagado = this.montoSugerido;
+                this.montoPagado = Math.round(this.montoSugerido * 100) / 100;
             }
+        },
+
+        sumaAsignada() {
+            return this.serviciosSeleccionados.reduce((t, id) => t + (parseFloat(this.asignaciones[id]) || 0), 0);
+        },
+
+        diferenciaAsignada() {
+            // En céntimos para no depender de decimales de punto flotante
+            return Math.round(this.sumaAsignada() * 100) - Math.round((parseFloat(this.montoPagado) || 0) * 100);
         }
     }
 }

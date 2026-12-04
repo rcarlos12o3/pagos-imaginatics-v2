@@ -10,6 +10,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // SQL específico de MySQL (ENUM, triggers); en otros motores (tests con SQLite) no aplica
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
         // Verificar que la tabla existe antes de modificarla
         $tableExists = DB::select("SHOW TABLES LIKE 'servicios_contratados'");
 
@@ -33,6 +38,11 @@ return new class extends Migration
      */
     public function down(): void
     {
+        // SQL específico de MySQL (ENUM, triggers); en otros motores (tests con SQLite) no aplica
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
         // 1. Restaurar el ENUM con 'vencido'
         DB::statement("ALTER TABLE servicios_contratados MODIFY COLUMN estado ENUM('activo', 'suspendido', 'cancelado', 'vencido') DEFAULT 'activo'");
 

@@ -26,22 +26,15 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <!-- Monto Pagado -->
+            <!-- Monto Pagado (solo lectura: afecta saldos y vencimientos) -->
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Monto Pagado *</label>
-                <div class="relative">
-                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">S/</span>
-                    <input type="number"
-                           name="monto_pagado"
-                           value="{{ old('monto_pagado', $pago->monto_pagado) }}"
-                           step="0.01"
-                           min="0"
-                           required
-                           class="block w-full pl-10 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Monto Pagado</label>
+                <div class="block w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                    S/ {{ number_format($pago->monto_pagado, 2) }}
                 </div>
-                @error('monto_pagado')
-                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                @enderror
+                <p class="mt-1 text-xs text-gray-500">
+                    El monto no se puede editar. Para corregirlo, anule este pago y registre uno nuevo.
+                </p>
             </div>
 
             <!-- Fecha de Pago -->
@@ -49,6 +42,7 @@
                 <label class="block text-sm font-medium text-gray-700 mb-1">Fecha de Pago *</label>
                 <input type="date"
                        name="fecha_pago"
+                       max="{{ now()->format('Y-m-d') }}"
                        value="{{ old('fecha_pago', $pago->fecha_pago->format('Y-m-d')) }}"
                        required
                        class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">

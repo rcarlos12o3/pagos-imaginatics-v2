@@ -71,7 +71,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/pagos/{pago}', [PagoController::class, 'show'])->name('pagos.show');
     Route::get('/pagos/{pago}/edit', [PagoController::class, 'edit'])->name('pagos.edit');
     Route::put('/pagos/{pago}', [PagoController::class, 'update'])->name('pagos.update');
-    Route::delete('/pagos/{pago}', [PagoController::class, 'destroy'])->name('pagos.destroy');
+    Route::post('/pagos/{pago}/anular', [PagoController::class, 'anular'])->name('pagos.anular');
 
     // Comunicaciones
     Route::get('/comunicaciones', [ComunicacionController::class, 'index'])->name('comunicaciones.index');

@@ -67,7 +67,8 @@ class PagosTable extends Component
     #[Computed]
     public function estadisticasMes()
     {
-        return HistorialPago::whereYear('fecha_pago', now()->year)
+        return HistorialPago::vigentes()
+            ->whereYear('fecha_pago', now()->year)
             ->whereMonth('fecha_pago', now()->month)
             ->selectRaw('
                 COALESCE(SUM(monto_pagado), 0) as total_recaudado,

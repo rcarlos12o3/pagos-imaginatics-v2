@@ -177,7 +177,7 @@
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">
                     @forelse($pagos as $pago)
-                        <tr class="hover:bg-gray-50 transition-colors duration-150"
+                        <tr class="hover:bg-gray-50 transition-colors duration-150 {{ $pago->estaAnulado() ? 'bg-gray-50 text-gray-400' : '' }}"
                             wire:key="pago-{{ $pago->id }}">
                             <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                                 #{{ $pago->id }}
@@ -191,8 +191,11 @@
                             <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
                                 {{ $pago->cliente->ruc }}
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900">
+                            <td class="px-4 py-3 whitespace-nowrap text-sm font-semibold {{ $pago->estaAnulado() ? 'text-gray-400 line-through' : 'text-gray-900' }}">
                                 S/ {{ number_format($pago->monto_pagado, 2) }}
+                                @if($pago->estaAnulado())
+                                    <span class="ml-1 px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-700 no-underline">Anulado</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap text-sm">
                                 <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full
@@ -214,18 +217,25 @@
                             <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium space-x-2">
                                 <button @click="$dispatch('ver-detalle-pago', { id: {{ $pago->id }} })"
                                         class="text-blue-600 hover:text-blue-900">Ver</button>
-                                <a href="{{ route('pagos.edit', $pago) }}"
-                                   class="text-indigo-600 hover:text-indigo-900">Editar</a>
-                                <form action="{{ route('pagos.destroy', $pago) }}"
-                                      method="POST"
-                                      class="inline"
-                                      onsubmit="return confirm('¿Estás seguro de eliminar este pago?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="text-red-600 hover:text-red-900">
-                                        Eliminar
+                                @if($pago->estaAnulado())
+                                    <span class="text-xs text-gray-400 italic"
+                                          title="Anulado por {{ $pago->anulado_por }} el {{ $pago->anulado_en?->format('d/m/Y H:i') }}: {{ $pago->motivo_anulacion }}">
+                                        Anulado
+                                    </span>
+                                @else
+                                    <a href="{{ route('pagos.edit', $pago) }}"
+                                       class="text-indigo-600 hover:text-indigo-900">Editar</a>
+                                    <button type="button"
+                                            @click="$dispatch('anular-pago', {
+                                                url: @js(route('pagos.anular', $pago)),
+                                                id: {{ $pago->id }},
+                                                cliente: @js($pago->cliente->razon_social),
+                                                monto: @js(number_format($pago->monto_pagado, 2))
+                                            })"
+                                            class="text-red-600 hover:text-red-900">
+                                        Anular
                                     </button>
-                                </form>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -253,5 +263,41 @@
                 {{ $pagos->links() }}
             </div>
         @endif
+    </div>
+
+    <!-- Modal de anulación de pago -->
+    <div x-data="{ abierto: false, url: '', id: null, cliente: '', monto: '' }"
+         @anular-pago.window="abierto = true; url = $event.detail.url; id = $event.detail.id; cliente = $event.detail.cliente; monto = $event.detail.monto; $nextTick(() => $refs.motivo.focus())"
+         @keydown.escape.window="abierto = false"
+         x-show="abierto"
+         style="display: none;"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <form :action="url" method="POST" @click.outside="abierto = false"
+              class="bg-white rounded-lg shadow-xl w-full max-w-md p-6 space-y-4">
+            @csrf
+            <h3 class="text-lg font-semibold text-gray-900">Anular pago #<span x-text="id"></span></h3>
+            <p class="text-sm text-gray-600">
+                <span x-text="cliente"></span> — S/ <span x-text="monto"></span>
+            </p>
+            <p class="text-sm text-gray-600">
+                El pago no se elimina: queda registrado como anulado y se revierte su efecto
+                en el saldo y vencimiento de los servicios.
+            </p>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Motivo de la anulación *</label>
+                <textarea name="motivo_anulacion" rows="3" required minlength="5" maxlength="500" x-ref="motivo"
+                          class="w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 text-sm"></textarea>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" @click="abierto = false"
+                        class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 bg-red-600 rounded-md text-sm font-semibold text-white hover:bg-red-700">
+                    Anular pago
+                </button>
+            </div>
+        </form>
     </div>
 </div>

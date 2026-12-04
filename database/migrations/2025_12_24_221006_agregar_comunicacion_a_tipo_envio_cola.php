@@ -12,6 +12,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // SQL específico de MySQL (ENUM, triggers); en otros motores (tests con SQLite) no aplica
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
         // Verificar que la tabla existe antes de modificarla
         $tableExists = DB::select("SHOW TABLES LIKE 'cola_envios'");
 
@@ -29,6 +34,11 @@ return new class extends Migration
      */
     public function down(): void
     {
+        // SQL específico de MySQL (ENUM, triggers); en otros motores (tests con SQLite) no aplica
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
         // Verificar que la tabla existe antes de modificarla
         $tableExists = DB::select("SHOW TABLES LIKE 'cola_envios'");
 

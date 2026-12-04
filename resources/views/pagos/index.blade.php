@@ -110,6 +110,16 @@
                         </div>
                     </div>
 
+                    <!-- Anulación -->
+                    <div x-show="pagoSeleccionado?.estado === 'anulado'" class="rounded-lg border border-red-200 bg-red-50 p-3">
+                        <p class="text-sm font-semibold text-red-800">Pago anulado</p>
+                        <p class="text-sm text-red-700">
+                            Por <span x-text="pagoSeleccionado?.anulado_por"></span>
+                            el <span x-text="formatearFechaHora(pagoSeleccionado?.anulado_en)"></span>
+                        </p>
+                        <p class="text-sm text-red-700" x-text="'Motivo: ' + (pagoSeleccionado?.motivo_anulacion || '')"></p>
+                    </div>
+
                     <!-- Observaciones -->
                     <div x-show="pagoSeleccionado?.observaciones">
                         <p class="text-sm text-gray-500 mb-1">📝 Observaciones</p>

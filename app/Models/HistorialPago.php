@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class HistorialPago extends Model
 {
@@ -24,8 +25,16 @@ class HistorialPago extends Model
         'registrado_por',
         'servicios_pagados',
         'periodo_inicio',
-        'periodo_fin'
+        'periodo_fin',
+        'estado',
+        'anulado_por',
+        'anulado_en',
+        'motivo_anulacion',
+        'idempotency_key',
     ];
+
+    public const ESTADO_REGISTRADO = 'registrado';
+    public const ESTADO_ANULADO = 'anulado';
 
     protected $casts = [
         'monto_pagado' => 'decimal:2',
@@ -33,8 +42,31 @@ class HistorialPago extends Model
         'fecha_registro' => 'datetime',
         'servicios_pagados' => 'array',
         'periodo_inicio' => 'date',
-        'periodo_fin' => 'date'
+        'periodo_fin' => 'date',
+        'anulado_en' => 'datetime',
     ];
+
+    protected $attributes = [
+        'estado' => self::ESTADO_REGISTRADO,
+    ];
+
+    public function aplicaciones(): HasMany
+    {
+        return $this->hasMany(PagoAplicacion::class, 'pago_id');
+    }
+
+    public function estaAnulado(): bool
+    {
+        return $this->estado === self::ESTADO_ANULADO;
+    }
+
+    /**
+     * Scope: Solo pagos vigentes (excluye anulados). Usar en todo total o reporte.
+     */
+    public function scopeVigentes($query)
+    {
+        return $query->where($this->qualifyColumn('estado'), self::ESTADO_REGISTRADO);
+    }
 
     /**
      * Relación con Cliente

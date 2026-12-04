@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\HistorialPago;
+use App\Models\PagoAplicacion;
+use App\Models\ServicioContratado;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Registro y anulación de pagos.
+ *
+ * Todos los cálculos de dinero se hacen en céntimos (enteros) para evitar
+ * errores de redondeo de punto flotante.
+ */
+class PagoService
+{
+    /** Máximo de periodos que un solo pago puede adelantar en un servicio. */
+    public const MAX_PERIODOS = 24;
+
+    /**
+     * Registra un pago y lo aplica a los servicios indicados.
+     *
+     * @param  array  $datos  Campos del pago (cliente_id, monto_pagado, fecha_pago, metodo_pago, ...)
+     * @param  array<int|string, string|float>  $asignaciones  servicio_contratado_id => monto aplicado
+     */
+    public function registrar(array $datos, array $asignaciones, string $registradoPor): HistorialPago
+    {
+        return DB::transaction(function () use ($datos, $asignaciones, $registradoPor) {
+            // Bloquear las filas de los servicios para que dos pagos simultáneos
+            // no se pisen el abono acumulado.
+            $servicios = ServicioContratado::with('catalogoServicio')
+                ->whereIn('id', array_keys($asignaciones))
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $this->validarAsignaciones($datos, $asignaciones, $servicios);
+
+            $pago = HistorialPago::create([
+                'cliente_id' => $datos['cliente_id'],
+                'monto_pagado' => $datos['monto_pagado'],
+                'fecha_pago' => $datos['fecha_pago'],
+                'metodo_pago' => $datos['metodo_pago'],
+                'numero_operacion' => $datos['numero_operacion'] ?? null,
+                'banco' => $datos['banco'] ?? null,
+                'observaciones' => $datos['observaciones'] ?? null,
+                'registrado_por' => $registradoPor,
+                'servicios_pagados' => array_map('intval', array_keys($asignaciones)),
+                'estado' => HistorialPago::ESTADO_REGISTRADO,
+                'idempotency_key' => $datos['idempotency_key'] ?? null,
+            ]);
+
+            foreach ($asignaciones as $servicioId => $monto) {
+                $this->aplicarAServicio($pago, $servicios[$servicioId], self::aCentimos($monto), $datos['fecha_pago']);
+            }
+
+            return $pago;
+        });
+    }
+
+    /**
+     * Anula un pago y revierte exactamente su efecto sobre los servicios.
+     *
+     * @return string[] Advertencias para el usuario (p. ej. pagos antiguos sin detalle de aplicación).
+     */
+    public function anular(HistorialPago $pago, string $motivo, string $anuladoPor): array
+    {
+        return DB::transaction(function () use ($pago, $motivo, $anuladoPor) {
+            $pago = HistorialPago::whereKey($pago->id)->lockForUpdate()->firstOrFail();
+
+            if ($pago->estaAnulado()) {
+                throw ValidationException::withMessages([
+                    'pago' => "El pago #{$pago->id} ya está anulado.",
+                ]);
+            }
+
+            $advertencias = [];
+            $aplicaciones = $pago->aplicaciones()->orderByDesc('id')->get();
+
+            foreach ($aplicaciones as $aplicacion) {
+                $servicio = ServicioContratado::with('catalogoServicio')
+                    ->whereKey($aplicacion->servicio_contratado_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $nombre = $this->nombreServicio($servicio);
+
+                // Solo se puede revertir si este pago es el último aplicado al servicio
+                $posterior = PagoAplicacion::where('servicio_contratado_id', $servicio->id)
+                    ->where('id', '>', $aplicacion->id)
+                    ->whereHas('pago', fn ($q) => $q->vigentes())
+                    ->orderBy('id')
+                    ->first();
+
+                if ($posterior) {
+                    throw ValidationException::withMessages([
+                        'pago' => "No se puede anular: el servicio {$nombre} tiene un pago posterior (#{$posterior->pago_id}). Anule primero ese pago.",
+                    ]);
+                }
+
+                // Si el servicio se editó a mano después del pago, revertir pisaría ese cambio
+                $abonoCoincide = self::aCentimos($servicio->monto_abonado) === self::aCentimos($aplicacion->monto_abonado_nuevo);
+                $fechaCoincide = $servicio->fecha_vencimiento?->format('Y-m-d') === $aplicacion->fecha_vencimiento_nueva?->format('Y-m-d');
+
+                if (!$abonoCoincide || !$fechaCoincide) {
+                    throw ValidationException::withMessages([
+                        'pago' => "No se puede anular automáticamente: el servicio {$nombre} fue modificado después de este pago (vencimiento o abono). Ajuste el servicio manualmente y vuelva a intentar.",
+                    ]);
+                }
+
+                $servicio->monto_abonado = $aplicacion->monto_abonado_anterior;
+                $servicio->fecha_vencimiento = $aplicacion->fecha_vencimiento_anterior;
+                $servicio->fecha_ultima_factura = $aplicacion->fecha_ultima_factura_anterior;
+                $servicio->save();
+            }
+
+            if ($aplicaciones->isEmpty() && !empty($pago->servicios_pagados)) {
+                $advertencias[] = "El pago #{$pago->id} es anterior al control de aplicaciones: revise manualmente el saldo y vencimiento de los servicios asociados (IDs: "
+                    . implode(', ', $pago->servicios_pagados) . ').';
+            }
+
+            $pago->update([
+                'estado' => HistorialPago::ESTADO_ANULADO,
+                'anulado_por' => $anuladoPor,
+                'anulado_en' => now(),
+                'motivo_anulacion' => $motivo,
+            ]);
+
+            return $advertencias;
+        });
+    }
+
+    /**
+     * Calcula la fecha de vencimiento siguiente según el periodo de facturación.
+     */
+    public static function siguienteVencimiento(string $fecha, ?string $periodo): string
+    {
+        $f = Carbon::parse($fecha);
+
+        return (match ($periodo) {
+            'trimestral' => $f->addMonthsNoOverflow(3),
+            'semestral' => $f->addMonthsNoOverflow(6),
+            'anual' => $f->addYearNoOverflow(),
+            default => $f->addMonthNoOverflow(),
+        })->format('Y-m-d');
+    }
+
+    public static function aCentimos(string|int|float|null $monto): int
+    {
+        return (int) round(((float) $monto) * 100);
+    }
+
+    public static function aDecimal(int $centimos): string
+    {
+        return number_format($centimos / 100, 2, '.', '');
+    }
+
+    private function validarAsignaciones(array $datos, array $asignaciones, $servicios): void
+    {
+        $errores = [];
+        $monedas = [];
+        $total = 0;
+
+        foreach ($asignaciones as $servicioId => $monto) {
+            $servicio = $servicios[$servicioId] ?? null;
+
+            if (!$servicio || (int) $servicio->cliente_id !== (int) $datos['cliente_id']) {
+                $errores[] = "El servicio #{$servicioId} no pertenece al cliente del pago.";
+                continue;
+            }
+
+            $centimos = self::aCentimos($monto);
+            $total += $centimos;
+            $monedas[$servicio->moneda] = true;
+
+            if ($centimos <= 0) {
+                $errores[] = "El monto aplicado a {$this->nombreServicio($servicio)} debe ser mayor a 0.";
+                continue;
+            }
+
+            $precio = self::aCentimos($servicio->precio);
+            $saldo = max(0, $precio - self::aCentimos($servicio->monto_abonado));
+
+            if ($precio <= 0 || !$servicio->auto_renovacion) {
+                // Sin renovación automática no hay periodos futuros a los que llevar un excedente
+                if ($centimos > $saldo) {
+                    $errores[] = "El monto aplicado a {$this->nombreServicio($servicio)} ({$servicio->moneda} "
+                        . self::aDecimal($centimos) . ") supera su saldo pendiente ({$servicio->moneda} "
+                        . self::aDecimal($saldo) . ') y el servicio no tiene renovación automática.';
+                }
+            } elseif (intdiv(self::aCentimos($servicio->monto_abonado) + $centimos, $precio) > self::MAX_PERIODOS) {
+                $errores[] = "El monto aplicado a {$this->nombreServicio($servicio)} cubre más de " . self::MAX_PERIODOS . ' periodos.';
+            }
+        }
+
+        if (count($monedas) > 1) {
+            $errores[] = 'No se puede registrar un solo pago para servicios en monedas distintas.';
+        }
+
+        if ($asignaciones && $total !== self::aCentimos($datos['monto_pagado'])) {
+            $errores[] = 'La suma aplicada a los servicios (' . self::aDecimal($total)
+                . ') debe ser igual al monto pagado (' . self::aDecimal(self::aCentimos($datos['monto_pagado'])) . ').';
+        }
+
+        if ($errores) {
+            throw ValidationException::withMessages(['asignaciones' => $errores]);
+        }
+    }
+
+    private function aplicarAServicio(HistorialPago $pago, ServicioContratado $servicio, int $monto, string $fechaPago): void
+    {
+        $precio = self::aCentimos($servicio->precio);
+        $abonoAnterior = self::aCentimos($servicio->monto_abonado);
+        $fechaAnterior = $servicio->fecha_vencimiento?->format('Y-m-d');
+        $ultimaFacturaAnterior = $servicio->fecha_ultima_factura?->format('Y-m-d');
+
+        $abono = $abonoAnterior + $monto;
+        $fecha = $fechaAnterior;
+        $periodos = 0;
+
+        if ($precio > 0 && $abono >= $precio) {
+            if ($servicio->auto_renovacion) {
+                // Cada precio completo cubierto adelanta un periodo; el resto queda como abono
+                $fecha ??= $fechaPago;
+                while ($abono >= $precio) {
+                    $fecha = self::siguienteVencimiento($fecha, $servicio->periodo_facturacion);
+                    $abono -= $precio;
+                    $periodos++;
+                }
+            } else {
+                // Sin renovación automática: periodo saldado (la validación impide excedentes)
+                $abono = 0;
+            }
+        }
+
+        $servicio->monto_abonado = self::aDecimal($abono);
+        $servicio->fecha_vencimiento = $fecha;
+        $servicio->fecha_ultima_factura = $fechaPago;
+        $servicio->save();
+
+        PagoAplicacion::create([
+            'pago_id' => $pago->id,
+            'servicio_contratado_id' => $servicio->id,
+            'monto' => self::aDecimal($monto),
+            'monto_abonado_anterior' => self::aDecimal($abonoAnterior),
+            'monto_abonado_nuevo' => self::aDecimal($abono),
+            'fecha_vencimiento_anterior' => $fechaAnterior,
+            'fecha_vencimiento_nueva' => $fecha,
+            'fecha_ultima_factura_anterior' => $ultimaFacturaAnterior,
+            'periodos_renovados' => $periodos,
+        ]);
+    }
+
+    private function nombreServicio(ServicioContratado $servicio): string
+    {
+        return ($servicio->catalogoServicio->nombre ?? 'Servicio') . " (#{$servicio->id})";
+    }
+}

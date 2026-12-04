@@ -9,7 +9,11 @@ use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use App\Services\PagoService;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
 class PagoController extends Controller
@@ -58,26 +62,46 @@ class PagoController extends Controller
     /**
      * Registrar nuevo pago
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PagoService $pagoService): RedirectResponse
     {
         $validated = $request->validate([
             'cliente_id' => 'required|exists:clientes,id',
             'servicios_pagados' => 'nullable|array',
-            'servicios_pagados.*' => 'exists:servicios_contratados,id',
-            'monto_pagado' => 'required|numeric|min:0',
-            'fecha_pago' => 'required|date',
+            'servicios_pagados.*' => [
+                'integer',
+                'distinct',
+                // El servicio debe pertenecer al cliente del pago
+                Rule::exists('servicios_contratados', 'id')->where('cliente_id', $request->input('cliente_id')),
+            ],
+            'asignaciones' => 'nullable|array',
+            'asignaciones.*' => 'nullable|numeric|min:0|decimal:0,2',
+            'monto_pagado' => 'required|numeric|gt:0|decimal:0,2|max:99999999.99',
+            'fecha_pago' => 'required|date|before_or_equal:today',
             'metodo_pago' => 'required|in:transferencia,deposito,yape,plin,efectivo,otro',
             'numero_operacion' => 'nullable|string|max:50',
             'banco' => 'nullable|string|max:100',
-            'observaciones' => 'nullable|string'
+            'observaciones' => 'nullable|string',
+            'idempotency_key' => 'nullable|uuid',
+        ], [
+            'servicios_pagados.*.exists' => 'Uno de los servicios seleccionados no pertenece a este cliente.',
+            'fecha_pago.before_or_equal' => 'La fecha de pago no puede ser futura.',
+            'monto_pagado.gt' => 'El monto pagado debe ser mayor a 0.',
         ]);
 
-        // Verificar si ya existe un pago con el mismo método y número de operación
-        $numeroOperacion = trim((string) ($validated['numero_operacion'] ?? ''));
-        if ($numeroOperacion !== '' && !$request->boolean('confirmar_duplicado')) {
+        $validated['numero_operacion'] = trim((string) ($validated['numero_operacion'] ?? '')) ?: null;
+
+        // Idempotencia: si este mismo envío del formulario ya se registró (doble clic,
+        // reintento tras un corte de conexión), no se crea un segundo pago.
+        if ($yaRegistrado = $this->pagoPorClaveIdempotencia($validated['idempotency_key'] ?? null)) {
+            return $this->redirigirPagoYaRegistrado($yaRegistrado);
+        }
+
+        // Verificar si ya existe un pago vigente con el mismo método y número de operación
+        if ($validated['numero_operacion'] !== null && !$request->boolean('confirmar_duplicado')) {
             $duplicado = HistorialPago::with('cliente')
+                ->vigentes()
                 ->where('metodo_pago', $validated['metodo_pago'])
-                ->where('numero_operacion', $numeroOperacion)
+                ->where('numero_operacion', $validated['numero_operacion'])
                 ->latest('fecha_pago')
                 ->first();
 
@@ -95,63 +119,33 @@ class PagoController extends Controller
             }
         }
 
+        $asignaciones = $this->resolverAsignaciones(
+            $validated['servicios_pagados'] ?? [],
+            $validated['asignaciones'] ?? [],
+            $validated['monto_pagado']
+        );
+
         try {
-            DB::beginTransaction();
-
-            // Crear el registro de pago
-            $pago = HistorialPago::create([
-                'cliente_id' => $validated['cliente_id'],
-                'monto_pagado' => $validated['monto_pagado'],
-                'fecha_pago' => $validated['fecha_pago'],
-                'metodo_pago' => $validated['metodo_pago'],
-                'numero_operacion' => $validated['numero_operacion'] ?? null,
-                'banco' => $validated['banco'] ?? null,
-                'observaciones' => $validated['observaciones'] ?? null,
-                'registrado_por' => Auth::user()->nombre,
-                'servicios_pagados' => $validated['servicios_pagados'] ?? []
-            ]);
-
-            // Si hay servicios asociados, acumular abono y renovar solo si se cubre el precio completo
-            if (!empty($validated['servicios_pagados'])) {
-                foreach ($validated['servicios_pagados'] as $servicioId) {
-                    $servicio = ServicioContratado::find($servicioId);
-
-                    if ($servicio) {
-                        $nuevoAbono = (float) $servicio->monto_abonado + (float) $validated['monto_pagado'];
-                        $servicio->fecha_ultima_factura = $validated['fecha_pago'];
-
-                        if ($nuevoAbono >= (float) $servicio->precio) {
-                            // Pago completo: renovar vencimiento y resetear abono
-                            if ($servicio->auto_renovacion) {
-                                $servicio->fecha_vencimiento = $this->calcularNuevaFechaVencimiento(
-                                    $servicio->fecha_vencimiento,
-                                    $servicio->periodo_facturacion
-                                );
-                            }
-                            $servicio->monto_abonado = 0;
-                        } else {
-                            // Pago parcial: acumular sin renovar
-                            $servicio->monto_abonado = $nuevoAbono;
-                        }
-
-                        $servicio->save();
-                    }
-                }
+            $pagoService->registrar($validated, $asignaciones, Auth::user()->nombre);
+        } catch (UniqueConstraintViolationException $e) {
+            // Dos envíos simultáneos con la misma clave: el otro ya lo registró
+            if ($yaRegistrado = $this->pagoPorClaveIdempotencia($validated['idempotency_key'] ?? null)) {
+                return $this->redirigirPagoYaRegistrado($yaRegistrado);
             }
-
-            DB::commit();
-
-            return redirect()
-                ->route('pagos-pendientes.index')
-                ->with('success', 'Pago registrado correctamente');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
+            throw $e;
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('Error al registrar pago', ['error' => $e->getMessage(), 'cliente_id' => $validated['cliente_id']]);
 
             return back()
                 ->withInput()
-                ->withErrors(['error' => 'Error al registrar el pago: ' . $e->getMessage()]);
+                ->withErrors(['error' => 'No se pudo registrar el pago. Intente nuevamente; si persiste, contacte al administrador.']);
         }
+
+        return redirect()
+            ->route('pagos-pendientes.index')
+            ->with('success', 'Pago registrado correctamente');
     }
 
     /**
@@ -187,18 +181,28 @@ class PagoController extends Controller
     }
 
     /**
-     * Actualizar pago
+     * Actualizar datos informativos del pago.
+     *
+     * El monto no se edita: afecta saldos y vencimientos. Para corregirlo,
+     * se anula el pago y se registra uno nuevo.
      */
     public function update(Request $request, HistorialPago $pago): RedirectResponse
     {
+        if ($pago->estaAnulado()) {
+            return back()->withErrors(['error' => 'No se puede editar un pago anulado.']);
+        }
+
         $validated = $request->validate([
-            'monto_pagado' => 'required|numeric|min:0',
-            'fecha_pago' => 'required|date',
+            'fecha_pago' => 'required|date|before_or_equal:today',
             'metodo_pago' => 'required|in:transferencia,deposito,yape,plin,efectivo,otro',
             'numero_operacion' => 'nullable|string|max:50',
             'banco' => 'nullable|string|max:100',
             'observaciones' => 'nullable|string'
+        ], [
+            'fecha_pago.before_or_equal' => 'La fecha de pago no puede ser futura.',
         ]);
+
+        $validated['numero_operacion'] = trim((string) ($validated['numero_operacion'] ?? '')) ?: null;
 
         $pago->update($validated);
 
@@ -207,38 +211,71 @@ class PagoController extends Controller
     }
 
     /**
-     * Eliminar pago
+     * Anular pago: no se elimina, se marca como anulado y se revierte su efecto en los servicios.
      */
-    public function destroy(HistorialPago $pago): RedirectResponse
+    public function anular(Request $request, HistorialPago $pago, PagoService $pagoService): RedirectResponse
     {
-        try {
-            $pago->delete();
+        $validated = $request->validate([
+            'motivo_anulacion' => 'required|string|min:5|max:500',
+        ], [
+            'motivo_anulacion.required' => 'Indique el motivo de la anulación.',
+            'motivo_anulacion.min' => 'El motivo de la anulación debe tener al menos 5 caracteres.',
+        ]);
 
-            return redirect()->route('pagos.index')
-                ->with('success', 'Pago eliminado exitosamente');
-        } catch (\Exception $e) {
-            return back()->withErrors(['error' => 'Error al eliminar el pago: ' . $e->getMessage()]);
+        try {
+            $advertencias = $pagoService->anular($pago, $validated['motivo_anulacion'], Auth::user()->nombre);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('Error al anular pago', ['pago_id' => $pago->id, 'error' => $e->getMessage()]);
+
+            return back()->withErrors(['error' => 'No se pudo anular el pago. Intente nuevamente; si persiste, contacte al administrador.']);
         }
+
+        $mensaje = "Pago #{$pago->id} anulado correctamente";
+        if ($advertencias) {
+            $mensaje .= '. ' . implode(' ', $advertencias);
+        }
+
+        return redirect()->route('pagos.index')->with('success', $mensaje);
     }
 
     /**
-     * Calcular nueva fecha de vencimiento según el periodo
+     * Convierte la selección del formulario en montos por servicio (servicio_id => monto).
+     *
+     * - Un servicio: recibe todo el monto pagado.
+     * - Varios servicios: cada uno recibe el monto indicado en "asignaciones"; la suma
+     *   debe ser igual al monto pagado (se valida en PagoService).
      */
-    private function calcularNuevaFechaVencimiento($fechaActual, $periodo)
+    private function resolverAsignaciones(array $serviciosIds, array $asignaciones, $montoPagado): array
     {
-        $fecha = Carbon::parse($fechaActual);
+        $serviciosIds = array_values(array_unique(array_map('intval', $serviciosIds)));
 
-        switch ($periodo) {
-            case 'mensual':
-                return $fecha->addMonth()->format('Y-m-d');
-            case 'trimestral':
-                return $fecha->addMonths(3)->format('Y-m-d');
-            case 'semestral':
-                return $fecha->addMonths(6)->format('Y-m-d');
-            case 'anual':
-                return $fecha->addYear()->format('Y-m-d');
-            default:
-                return $fecha->addMonth()->format('Y-m-d');
+        if (count($serviciosIds) === 0) {
+            return [];
         }
+
+        if (count($serviciosIds) === 1) {
+            return [$serviciosIds[0] => $montoPagado];
+        }
+
+        $resultado = [];
+        foreach ($serviciosIds as $id) {
+            $resultado[$id] = $asignaciones[$id] ?? 0;
+        }
+
+        return $resultado;
+    }
+
+    private function pagoPorClaveIdempotencia(?string $clave): ?HistorialPago
+    {
+        return $clave ? HistorialPago::where('idempotency_key', $clave)->first() : null;
+    }
+
+    private function redirigirPagoYaRegistrado(HistorialPago $pago): RedirectResponse
+    {
+        return redirect()
+            ->route('pagos-pendientes.index')
+            ->with('success', "Este pago ya había sido registrado (#{$pago->id}); no se registró de nuevo.");
     }
 }
