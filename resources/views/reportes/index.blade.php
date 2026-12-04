@@ -118,13 +118,23 @@
         </div>
     </div>
 
-    <!-- Ingresos mes a mes -->
+    <!-- 1. Por mes de vencimiento: lo que correspondía cobrar y cuánto se cobró -->
+    <div class="bg-white rounded-lg shadow-sm p-5">
+        <x-reportes.vencimientos
+            :datos="$vencimientos"
+            :simbolo="$simbolo"
+            titulo="Previsto frente a cobrado, por mes de vencimiento"
+            descripcion="Cada vencimiento cuenta en el mes en que vence, aunque se haya pagado después. Seguimiento desde {{ $inicioVencimientos }}; los meses anteriores no tienen este dato."
+            :ancho="1240" />
+    </div>
+
+    <!-- 2. Por fecha de cobro: cuándo entró el dinero -->
     <div class="bg-white rounded-lg shadow-sm p-5">
         <x-reportes.barras
             :datos="$ingresos"
             :simbolo="$simbolo"
-            titulo="Ingresos cobrados por mes"
-            descripcion="Últimos 12 meses. El mes en curso está incompleto."
+            titulo="Ingresos por fecha de cobro"
+            descripcion="Cuándo entró el dinero, sin importar qué vencimiento pagó. Últimos 12 meses; el mes en curso está incompleto."
             unidad-cantidad="pagos"
             :ancho="1240" />
     </div>

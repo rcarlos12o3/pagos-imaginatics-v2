@@ -24,6 +24,8 @@ class ReporteController extends Controller
             'monedas' => $monedas,
             'simbolo' => HistorialPago::simbolo($moneda),
             'resumen' => $reporte->resumen($moneda),
+            'vencimientos' => $reporte->vencimientosPorMes($moneda),
+            'inicioVencimientos' => \Carbon\Carbon::parse(ReporteFinancieroService::INICIO_SEGUIMIENTO_VENCIMIENTOS)->locale('es')->isoFormat('MMMM YYYY'),
             'ingresos' => $reporte->ingresosMensuales($moneda),
             'recurrente' => $reporte->ingresoRecurrente($moneda),
             'proyeccion' => $reporte->proyeccion($moneda),

@@ -172,12 +172,72 @@ class ReporteFinancieroTest extends TestCase
 
         $this->get(route('reportes.index'))
             ->assertOk()
-            ->assertSee('Ingresos cobrados por mes')
+            ->assertSee('Ingresos por fecha de cobro')
+            ->assertSee('Previsto frente a cobrado, por mes de vencimiento')
+            ->assertSee('sin datos')
+            ->assertDontSee('@js(', false)
             ->assertSee('S/ 100.00')
             ->assertSee('US$ Dólares');
 
         $this->get(route('reportes.index', ['moneda' => 'USD']))
             ->assertOk()
             ->assertSee('US$ 120.00');
+    }
+
+    private function registrarPago(ServicioContratado $servicio, string $monto, string $fecha): HistorialPago
+    {
+        return app(\App\Services\PagoService::class)->registrar([
+            'cliente_id' => $this->clienteId,
+            'monto_pagado' => $monto,
+            'fecha_pago' => $fecha,
+            'metodo_pago' => 'transferencia',
+        ], [$servicio->id => $monto], 'Tester');
+    }
+
+    public function test_vencimientos_previsto_frente_a_cobrado_por_mes_de_vencimiento(): void
+    {
+        // Pago de 2 periodos hecho en diciembre: cubre el vencimiento de noviembre y el de diciembre
+        $adelantado = $this->servicio(['precio' => '120.00', 'fecha_vencimiento' => '2026-11-10']);
+        $this->registrarPago($adelantado, '240.00', '2026-12-05');
+
+        // Abono parcial al vencimiento de diciembre
+        $parcial = $this->servicio(['precio' => '100.00', 'fecha_vencimiento' => '2026-12-20']);
+        $this->registrarPago($parcial, '30.00', '2026-12-12');
+
+        // Sin pagar desde noviembre: debe noviembre y diciembre
+        $this->servicio(['precio' => '50.00', 'fecha_vencimiento' => '2026-11-25']);
+
+        // Pagado y luego anulado: vuelve a quedar pendiente
+        $anulado = $this->servicio(['precio' => '80.00', 'fecha_vencimiento' => '2026-12-01']);
+        $pago = $this->registrarPago($anulado, '80.00', '2026-12-02');
+        app(\App\Services\PagoService::class)->anular($pago, 'Rebotó', 'Tester');
+
+        $meses = collect((new ReporteFinancieroService(now(), '2026-11-01'))->vencimientosPorMes('PEN'))->keyBy('mes');
+
+        $this->assertTrue($meses['2026-10']['sin_datos']);
+        $this->assertSame(0.0, (float) $meses['2026-10']['previsto']);
+
+        $this->assertFalse($meses['2026-11']['sin_datos']);
+        $this->assertEquals(170.0, $meses['2026-11']['previsto']); // 120 + 50
+        $this->assertEquals(120.0, $meses['2026-11']['cobrado']);  // cobrado en diciembre, cuenta en noviembre
+        $this->assertEquals(50.0, $meses['2026-11']['pendiente']);
+        $this->assertTrue($meses['2026-11']['cerrado']);
+
+        $this->assertEquals(350.0, $meses['2026-12']['previsto']); // 120 + 100 + 50 + 80
+        $this->assertEquals(150.0, $meses['2026-12']['cobrado']);  // 120 + 30
+        $this->assertEquals(4, $meses['2026-12']['cantidad']);
+        $this->assertFalse($meses['2026-12']['cerrado']);
+    }
+
+    public function test_vencimientos_servicio_sin_renovacion_pagado_no_queda_pendiente(): void
+    {
+        $unico = $this->servicio(['precio' => '300.00', 'fecha_vencimiento' => '2026-12-05', 'auto_renovacion' => false]);
+        $this->registrarPago($unico, '300.00', '2026-12-06');
+
+        $diciembre = collect((new ReporteFinancieroService(now(), '2026-12-01'))->vencimientosPorMes('PEN'))->firstWhere('mes', '2026-12');
+
+        $this->assertEquals(300.0, $diciembre['previsto']);
+        $this->assertEquals(300.0, $diciembre['cobrado']);
+        $this->assertEquals(0.0, $diciembre['pendiente']);
     }
 }

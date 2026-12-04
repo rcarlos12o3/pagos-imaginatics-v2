@@ -372,4 +372,44 @@ class PagosTest extends TestCase
         $this->get(route('bitacora.index'))->assertOk()->assertSee('Hosting de Cliente A')->assertSee('120.00');
         $this->get(route('bitacora.index', ['entidad' => 'servicio', 'id' => $servicio->id]))->assertOk()->assertSee('120.00');
     }
+
+    public function test_exportar_a_excel_respeta_filtros_y_marca_anulados(): void
+    {
+        $servicio = $this->servicio();
+        $this->pagar(['monto_pagado' => '100.00', 'servicios_pagados' => [$servicio->id], 'numero_operacion' => '000123']);
+        $this->pagar(['monto_pagado' => '40.00', 'servicios_pagados' => [], 'fecha_pago' => '2026-11-15']);
+        $anulado = HistorialPago::where('monto_pagado', 40)->firstOrFail();
+        $this->post(route('pagos.anular', $anulado), ['motivo_anulacion' => 'Duplicado'])->assertSessionHasNoErrors();
+        $this->pagar(['monto_pagado' => '999.00', 'servicios_pagados' => [], 'fecha_pago' => '2025-01-10']); // fuera del filtro
+
+        \Livewire\Livewire::test(\App\Livewire\PagosTable::class)
+            ->set('anio', 2026)->set('mes', '')
+            ->call('exportar')
+            ->assertFileDownloaded('pagos-ano-2026.xlsx');
+
+        // Contenido: mismo filtro (año 2026) leído del archivo real
+        $consulta = HistorialPago::query()->select('historial_pagos.*')->whereYear('fecha_pago', 2026);
+        $binario = \Maatwebsite\Excel\Facades\Excel::raw(new \App\Exports\PagosExport($consulta, ['Periodo' => 'Año 2026']), \Maatwebsite\Excel\Excel::XLSX);
+        $ruta = tempnam(sys_get_temp_dir(), 'xlsx');
+        file_put_contents($ruta, $binario);
+        $libro = \PhpOffice\PhpSpreadsheet\IOFactory::load($ruta);
+        unlink($ruta);
+
+        $pagos = $libro->getSheetByName('Pagos')->toArray(null, false, false);
+        $this->assertSame('Monto', $pagos[0][5]);
+        $this->assertCount(3, $pagos); // encabezado + 2 pagos de 2026
+
+        [$noviembre, $diciembre] = [$pagos[1], $pagos[2]]; // orden por fecha
+        $this->assertSame('Anulado', $noviembre[10]);
+        $this->assertSame('Duplicado', $noviembre[12]);
+        $this->assertSame('Vigente', $diciembre[10]);
+        $this->assertEquals(100.0, $diciembre[5]);           // número, no texto
+        $this->assertSame('000123', $diciembre[8]);         // conserva ceros a la izquierda
+        $this->assertSame('Hosting: 100.00', $diciembre[9]);
+
+        // Resumen: total vigente sin el anulado
+        $resumen = collect($libro->getSheetByName('Resumen')->toArray(null, false, false));
+        $soles = $resumen->first(fn ($fila) => $fila[0] === 'S/ Soles');
+        $this->assertEquals([1, 100.0, 1, 40.0], array_slice($soles, 1, 4));
+    }
 }
