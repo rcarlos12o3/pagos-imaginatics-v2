@@ -149,7 +149,7 @@
 
 <!-- Modal Carga Masiva -->
 <div x-data="cargaMasivaApp()" @open-modal-carga.window="abrirModal()" x-show="modalAbierto" x-cloak
-     class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" @click.self="cerrarModal()">
+     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" @click.self="cerrarModal()">
     <div class="bg-white rounded-lg shadow-xl max-w-4xl w-full flex flex-col" style="max-height: 90vh;">
         <!-- Header -->
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0">

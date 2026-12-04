@@ -385,7 +385,7 @@
 
     <!-- Modal de Confirmación -->
     <div x-show="modalConfirmacion" x-cloak
-         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+         class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
          @click.self="modalConfirmacion = false"
          x-transition:enter="transition ease-out duration-200"
          x-transition:enter-start="opacity-0"

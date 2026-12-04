@@ -176,7 +176,7 @@
 </div>
 
 <!-- Formulario Suspender (oculto) -->
-<div id="suspender-form" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center z-50">
+<div id="suspender-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50">
     <div class="bg-white rounded-lg p-6 max-w-md w-full">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Suspender Servicio</h3>
         <form action="{{ route('servicios.suspender', $servicio) }}" method="POST">
@@ -201,7 +201,7 @@
 </div>
 
 <!-- Formulario Reactivar (oculto) -->
-<div id="reactivar-form" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center z-50">
+<div id="reactivar-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50">
     <div class="bg-white rounded-lg p-6 max-w-md w-full">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Reactivar Servicio</h3>
         <form action="{{ route('servicios.reactivar', $servicio) }}" method="POST">
@@ -226,7 +226,7 @@
 </div>
 
 <!-- Modal Migrar Plan -->
-<div id="migrar-form" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 z-50 overflow-y-auto">
+<div id="migrar-form" class="hidden fixed inset-0 bg-gray-600/50 z-50 overflow-y-auto">
     <div class="flex min-h-full items-center justify-center p-4">
     <div class="bg-white rounded-lg w-full max-w-2xl my-8 p-6">
         <div class="flex justify-between items-center mb-4">

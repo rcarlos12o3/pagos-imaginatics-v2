@@ -164,7 +164,7 @@
                             <!-- Modal de Edición -->
                             <div x-show="showEditModal"
                                  x-cloak
-                                 class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+                                 class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
                                  @click.away="showEditModal = false">
                                 <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4" @click.stop>
                                     <h3 class="text-lg font-semibold text-gray-900 mb-4">Editar Envío</h3>
