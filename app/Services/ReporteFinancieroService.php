@@ -79,26 +79,113 @@ class ReporteFinancieroService
     /**
      * Previsto frente a cobrado por mes de VENCIMIENTO (últimos N meses, incluido el actual).
      *
-     * Cada vencimiento de cada servicio cuenta en el mes en que vence, se haya pagado cuando sea:
-     *  - Vencimientos ya saldados: salen de pago_aplicaciones (qué vencimiento cubrió cada pago,
-     *    incluidos pagos de varios periodos y abonos parciales).
-     *  - Vencimientos pendientes: el vencimiento actual de cada servicio activo (solo avanza al
-     *    pagarse) y los siguientes, si el servicio se renueva solo.
+     * Cada vencimiento cuenta en el mes en que vence, se haya pagado cuando sea. Lo no cobrado se
+     * separa en "vencido" (la fecha ya pasó) y "por vencer" (todavía no llega), y el % se mide
+     * sobre lo ya vencido: así el mes en curso no parece atrasado solo porque aún no termina.
      * Meses anteriores al inicio del seguimiento: sin datos.
      *
      * @return array<int, array{mes: string, etiqueta: string, sin_datos: bool, cerrado: bool,
-     *                          previsto: float, cobrado: float, pendiente: float, cantidad: int}>
+     *     previsto: float, cobrado: float, pendiente: float, vencido: float, por_vencer: float,
+     *     previsto_vencido: float, porcentaje_vencido: ?int, cantidad: int}>
      */
     public function vencimientosPorMes(string $moneda, int $meses = 12): array
     {
         $inicio = $this->hoy->startOfMonth()->subMonths($meses - 1);
-        $fin = $this->hoy->endOfMonth();
+        $porMes = collect($this->cuotas($moneda, $this->hoy->endOfMonth()))->groupBy(fn ($c) => substr($c['fecha'], 0, 7));
+        $hoy = $this->hoy->format('Y-m-d');
 
-        // Un registro por servicio y fecha de vencimiento, en céntimos
+        $resultado = [];
+        for ($i = 0; $i < $meses; $i++) {
+            $mes = $inicio->addMonths($i);
+            $sinDatos = $mes->lt($this->inicioSeguimiento);
+            $cuotasMes = $sinDatos ? collect() : $porMes->get($mes->format('Y-m'), collect());
+
+            [$vencidas, $porVencer] = $cuotasMes->partition(fn ($c) => $c['fecha'] < $hoy);
+            $previsto = $cuotasMes->sum('precio');
+            $cobrado = $cuotasMes->sum('cobrado');
+            $previstoVencido = $vencidas->sum('precio');
+            $vencido = $previstoVencido - $vencidas->sum('cobrado');
+
+            $resultado[] = [
+                'mes' => $mes->format('Y-m'),
+                'etiqueta' => $this->etiquetaMes($mes),
+                'sin_datos' => $sinDatos,
+                'cerrado' => $mes->endOfMonth()->lt($this->hoy), // ya vencieron todos sus vencimientos
+                'previsto' => $previsto / 100,
+                'cobrado' => $cobrado / 100,
+                'pendiente' => ($previsto - $cobrado) / 100,
+                'vencido' => $vencido / 100,
+                'por_vencer' => ($porVencer->sum('precio') - $porVencer->sum('cobrado')) / 100,
+                'previsto_vencido' => $previstoVencido / 100,
+                // De lo que ya venció, cuánto se cobró (null si aún no venció nada)
+                'porcentaje_vencido' => $previstoVencido > 0 ? (int) floor(($previstoVencido - $vencido) / $previstoVencido * 100) : null,
+                'cantidad' => $cuotasMes->count(),
+            ];
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * Vencimientos de un mes que faltan cobrar, con su cliente: la lista para cerrar la cobranza.
+     * Primero los más atrasados.
+     *
+     * @return array<int, array{servicio_id: int, cliente_id: int, cliente: string, ruc: ?string,
+     *     whatsapp: ?string, servicio: string, fecha: string, previsto: float, abonado: float,
+     *     pendiente: float, dias: int, vencido: bool, debe_desde: ?string}>
+     */
+    public function porCobrarDelMes(string $moneda, string $mes): array
+    {
+        $mesInicio = CarbonImmutable::parse("{$mes}-01");
+        if ($mesInicio->lt($this->inicioSeguimiento)) {
+            return [];
+        }
+
+        return collect($this->cuotas($moneda, $mesInicio->endOfMonth()))
+            ->filter(fn ($c) => str_starts_with($c['fecha'], $mes) && $c['cobrado'] < $c['precio'] && isset($c['servicio']))
+            ->map(function ($c) {
+                $servicio = $c['servicio'];
+                $fecha = CarbonImmutable::parse($c['fecha']);
+
+                return [
+                    'servicio_id' => $servicio->id,
+                    'cliente_id' => $servicio->cliente_id,
+                    'cliente' => $servicio->cliente->razon_social ?? "Cliente #{$servicio->cliente_id}",
+                    'ruc' => $servicio->cliente->ruc ?? null,
+                    'whatsapp' => $servicio->cliente->whatsapp ?? null,
+                    'servicio' => $servicio->catalogoServicio->nombre ?? "Servicio #{$servicio->id}",
+                    'fecha' => $c['fecha'],
+                    'previsto' => $c['precio'] / 100,
+                    'abonado' => $c['cobrado'] / 100,
+                    'pendiente' => ($c['precio'] - $c['cobrado']) / 100,
+                    // Positivo: días de atraso; negativo: días que faltan para que venza
+                    'dias' => (int) $fecha->diffInDays($this->hoy, false),
+                    'vencido' => $fecha->lt($this->hoy),
+                    // Vencimiento impago más antiguo del servicio, si es anterior a este
+                    'debe_desde' => $servicio->fecha_vencimiento->format('Y-m-d') < $c['fecha'] ? $servicio->fecha_vencimiento->format('Y-m-d') : null,
+                ];
+            })
+            ->sortBy([['fecha', 'asc'], ['cliente', 'asc']])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Un registro por servicio y fecha de vencimiento hasta $hasta, en céntimos:
+     * ['servicio_id', 'fecha', 'precio', 'cobrado' (nunca mayor que precio), 'saldada',
+     *  'servicio' (solo en los pendientes de servicios activos)].
+     *
+     *  - Lo cobrado sale de pago_aplicaciones: qué vencimiento cubrió cada pago, incluidos pagos
+     *    de varios periodos y abonos parciales.
+     *  - Lo pendiente: el vencimiento actual de cada servicio activo (solo avanza al pagarse) y
+     *    los siguientes, si el servicio se renueva solo.
+     */
+    private function cuotas(string $moneda, CarbonImmutable $hasta): array
+    {
         $cuotas = [];
         $agregar = function (int $servicioId, string $fecha, int $precio, int $cobrado, bool $saldada) use (&$cuotas) {
             $clave = "{$servicioId}|{$fecha}";
-            $cuotas[$clave] ??= ['fecha' => $fecha, 'precio' => $precio, 'cobrado' => 0, 'saldada' => false];
+            $cuotas[$clave] ??= ['servicio_id' => $servicioId, 'fecha' => $fecha, 'precio' => $precio, 'cobrado' => 0, 'saldada' => false];
             $cuotas[$clave]['cobrado'] += $cobrado;
             $cuotas[$clave]['saldada'] = $cuotas[$clave]['saldada'] || $saldada;
             if ($saldada) {
@@ -138,7 +225,7 @@ class ReporteFinancieroService
             }
         }
 
-        // 2. Lo pendiente: vencimiento actual de cada servicio activo y los siguientes hasta fin de mes
+        // 2. Lo pendiente: vencimiento actual de cada servicio activo y los siguientes hasta $hasta
         foreach ($this->serviciosActivos($moneda) as $servicio) {
             if (!$servicio->fecha_vencimiento) {
                 continue;
@@ -148,13 +235,16 @@ class ReporteFinancieroService
             $fecha = $servicio->fecha_vencimiento->format('Y-m-d');
             $esActual = true;
 
-            while ($fecha <= $fin->format('Y-m-d')) {
+            while ($fecha <= $hasta->format('Y-m-d')) {
                 $clave = "{$servicio->id}|{$fecha}";
                 if (!($cuotas[$clave]['saldada'] ?? false)) {
                     // Del vencimiento actual ya se abonó monto_abonado (pudo pagarse antes del seguimiento)
                     $yaCobrado = $cuotas[$clave]['cobrado'] ?? 0;
                     $abonado = $esActual ? max($yaCobrado, PagoService::aCentimos($servicio->monto_abonado)) : $yaCobrado;
-                    $cuotas[$clave] = ['fecha' => $fecha, 'precio' => $precio, 'cobrado' => $abonado, 'saldada' => false];
+                    $cuotas[$clave] = [
+                        'servicio_id' => $servicio->id, 'fecha' => $fecha, 'precio' => $precio,
+                        'cobrado' => $abonado, 'saldada' => false, 'servicio' => $servicio,
+                    ];
                 }
 
                 if (!$servicio->auto_renovacion) {
@@ -165,31 +255,13 @@ class ReporteFinancieroService
             }
         }
 
-        // 3. Por mes de vencimiento
-        $porMes = collect($cuotas)->groupBy(fn ($c) => substr($c['fecha'], 0, 7));
-
-        $resultado = [];
-        for ($i = 0; $i < $meses; $i++) {
-            $mes = $inicio->addMonths($i);
-            $sinDatos = $mes->lt($this->inicioSeguimiento);
-            $cuotasMes = $sinDatos ? collect() : $porMes->get($mes->format('Y-m'), collect());
-
-            $previsto = $cuotasMes->sum('precio');
-            $cobrado = $cuotasMes->sum(fn ($c) => $c['saldada'] ? $c['precio'] : min($c['cobrado'], $c['precio']));
-
-            $resultado[] = [
-                'mes' => $mes->format('Y-m'),
-                'etiqueta' => $this->etiquetaMes($mes),
-                'sin_datos' => $sinDatos,
-                'cerrado' => $mes->endOfMonth()->lt($this->hoy), // ya vencieron todos sus vencimientos
-                'previsto' => $previsto / 100,
-                'cobrado' => $cobrado / 100,
-                'pendiente' => ($previsto - $cobrado) / 100,
-                'cantidad' => $cuotasMes->count(),
-            ];
+        // Lo cobrado de un vencimiento saldado es su precio; de uno parcial, nunca más que el precio
+        foreach ($cuotas as &$c) {
+            $c['cobrado'] = $c['saldada'] ? $c['precio'] : min($c['cobrado'], $c['precio']);
         }
+        unset($c);
 
-        return $resultado;
+        return array_values($cuotas);
     }
 
     /**
@@ -385,7 +457,7 @@ class ReporteFinancieroService
 
     private function serviciosActivos(string $moneda): Collection
     {
-        return ServicioContratado::with('cliente:id,razon_social,ruc,activo')
+        return ServicioContratado::with(['cliente:id,razon_social,ruc,whatsapp,activo', 'catalogoServicio:id,nombre'])
             ->where('estado', 'activo')
             ->where('moneda', $moneda)
             ->whereHas('cliente', fn ($q) => $q->where('activo', true))

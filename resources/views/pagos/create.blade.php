@@ -173,18 +173,18 @@
 
         <!-- Método de Pago -->
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Método de Pago *</label>
-            <select name="metodo_pago" required x-model="metodoPago"
-                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                <option value="">Seleccionar método</option>
-                <option value="transferencia">Transferencia</option>
-                <option value="deposito">Depósito</option>
-                <option value="yape">Yape</option>
-                <option value="plin">Plin</option>
-                <option value="efectivo">Efectivo</option>
-                <option value="otro">Otro</option>
-            </select>
+            <span class="block text-sm font-medium text-gray-700 mb-2">Método de Pago *</span>
+            <x-selector-metodo-pago />
             @error('metodo_pago')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <!-- Banco: botones según el método -->
+        <div x-show="['transferencia', 'deposito', 'yape', 'plin'].includes(metodoPago)" style="display: none;">
+            <span class="block text-sm font-medium text-gray-700 mb-2">Banco</span>
+            <x-selector-banco />
+            @error('banco')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
             @enderror
         </div>
@@ -199,32 +199,6 @@
             @enderror
         </div>
 
-        <!-- Banco (solo si es transferencia, depósito, yape o plin) -->
-        <div x-show="['transferencia', 'deposito', 'yape', 'plin'].includes(metodoPago)">
-            <label class="block text-sm font-medium text-gray-700 mb-1">Banco</label>
-            <select name="banco" x-model="banco"
-                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                <option value="">Seleccionar banco...</option>
-                <option value="BCP">BCP - Banco de Crédito del Perú</option>
-                <option value="BBVA">BBVA</option>
-                <option value="Interbank">Interbank</option>
-                <option value="Scotiabank">Scotiabank</option>
-                <option value="Banco de la Nación">Banco de la Nación</option>
-                <option value="Banco Pichincha">Banco Pichincha</option>
-                <option value="Banbif">Banbif</option>
-                <option value="Otro">Otro</option>
-            </select>
-            @error('banco')
-                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-            @enderror
-            <p class="mt-1 text-sm text-gray-500" x-show="metodoPago === 'yape'">
-                Yape por defecto usa BCP
-            </p>
-            <p class="mt-1 text-sm text-gray-500" x-show="metodoPago === 'plin'">
-                Plin por defecto usa Interbank
-            </p>
-        </div>
-
         <!-- Observaciones -->
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Observaciones</label>
@@ -236,14 +210,14 @@
         </div>
 
         <!-- Botones -->
-        <div class="flex justify-end gap-4 pt-4 border-t">
+        <div class="flex justify-end gap-4 pt-4 border-t border-gray-200">
             <a href="{{ route('pagos-pendientes.index') }}"
                class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Cancelar
             </a>
             <button type="submit"
-                    :disabled="enviando || (serviciosSeleccionados.length > 1 && diferenciaAsignada() !== 0)"
-                    :title="serviciosSeleccionados.length > 1 && diferenciaAsignada() !== 0 ? 'La suma aplicada a los servicios debe ser igual al monto pagado' : ''"
+                    :disabled="enviando || !metodoPago || (serviciosSeleccionados.length > 1 && diferenciaAsignada() !== 0)"
+                    :title="!metodoPago ? 'Elija el método de pago' : (serviciosSeleccionados.length > 1 && diferenciaAsignada() !== 0 ? 'La suma aplicada a los servicios debe ser igual al monto pagado' : '')"
                     class="px-4 py-2 bg-green-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 <span x-show="!enviando">Registrar Pago</span>
                 <span x-show="enviando" style="display: none;">Registrando...</span>
@@ -298,7 +272,7 @@ function pagoForm() {
                 this.banco = 'BCP';
             } else if (this.metodoPago === 'plin') {
                 this.banco = 'Interbank';
-            } else if (['efectivo', 'otro'].includes(this.metodoPago)) {
+            } else if (this.metodoPago === 'efectivo') {
                 this.banco = '';
             }
         },

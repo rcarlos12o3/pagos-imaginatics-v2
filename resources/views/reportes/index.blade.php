@@ -128,6 +128,98 @@
             :ancho="1240" />
     </div>
 
+    <!-- Lista de cobranza: quién falta pagar los vencimientos de un mes -->
+    @if($mesCobranza)
+        @php
+            $totalPorCobrar = array_sum(array_column($porCobrar, 'pendiente'));
+            $totalVencido = array_sum(array_column(array_filter($porCobrar, fn ($c) => $c['vencido']), 'pendiente'));
+            $nombreMes = \Carbon\Carbon::parse($mesCobranza . '-01')->locale('es')->isoFormat('MMMM YYYY');
+        @endphp
+        <div id="cobranza" class="bg-white rounded-lg shadow-sm p-5 scroll-mt-20">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900">Por cobrar de los vencimientos de {{ $nombreMes }}</h2>
+                    <p class="text-xs text-gray-500 mt-0.5">
+                        @if(count($porCobrar))
+                            {{ count($porCobrar) }} {{ count($porCobrar) === 1 ? 'vencimiento' : 'vencimientos' }} ·
+                            {{ $fmt($totalPorCobrar) }} en total
+                            @if($totalVencido > 0)
+                                · <span class="font-medium text-gray-800">{{ $fmt($totalVencido) }} ya vencido</span>
+                            @endif
+                        @else
+                            Todo lo que vencía este mes está cobrado.
+                        @endif
+                    </p>
+                </div>
+                <div class="inline-flex flex-wrap rounded-lg border border-gray-200 bg-white p-0.5" role="group" aria-label="Mes de vencimiento">
+                    @foreach($mesesCobranza as $clave => $etiqueta)
+                        <a href="{{ route('reportes.index', ['moneda' => $moneda, 'mes_cobranza' => $clave]) }}#cobranza"
+                           @if($clave === $mesCobranza) aria-current="true" @endif
+                           class="px-3 py-1 text-sm rounded-md {{ $clave === $mesCobranza ? 'bg-gray-900 text-white font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                            {{ $etiqueta }}
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+
+            @if(count($porCobrar))
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-xs text-gray-500 border-b border-gray-200">
+                                <th class="py-2 pr-4 font-medium">Cliente</th>
+                                <th class="py-2 pr-4 font-medium">Servicio</th>
+                                <th class="py-2 pr-4 font-medium">Vence</th>
+                                <th class="py-2 pr-4 font-medium text-right">Por cobrar</th>
+                                <th class="py-2 pr-4 font-medium">Estado</th>
+                                <th class="py-2 font-medium text-right"><span class="sr-only">Acciones</span></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @foreach($porCobrar as $c)
+                                <tr>
+                                    <td class="py-2 pr-4">
+                                        <div class="font-medium text-gray-900">{{ $c['cliente'] }}</div>
+                                        <div class="text-xs text-gray-500">{{ $c['ruc'] }}@if($c['whatsapp']) · {{ $c['whatsapp'] }}@endif</div>
+                                    </td>
+                                    <td class="py-2 pr-4 text-gray-700">
+                                        <a href="{{ route('servicios.show', $c['servicio_id']) }}" class="hover:underline">{{ $c['servicio'] }}</a>
+                                    </td>
+                                    <td class="py-2 pr-4 text-gray-700 tabular-nums whitespace-nowrap">{{ \Carbon\Carbon::parse($c['fecha'])->format('d/m/Y') }}</td>
+                                    <td class="py-2 pr-4 text-right tabular-nums whitespace-nowrap">
+                                        <div class="font-medium text-gray-900">{{ $fmt($c['pendiente']) }}</div>
+                                        @if($c['abonado'] > 0)
+                                            <div class="text-xs text-gray-500">abonó {{ $fmt($c['abonado']) }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 pr-4 whitespace-nowrap">
+                                        @if($c['vencido'])
+                                            <span class="inline-flex items-center gap-1 text-xs font-medium text-orange-800">
+                                                <svg class="w-3.5 h-3.5 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                Atrasado {{ $c['dias'] }} {{ $c['dias'] === 1 ? 'día' : 'días' }}
+                                            </span>
+                                            @if($c['debe_desde'])
+                                                <div class="text-xs text-gray-500">debe desde {{ \Carbon\Carbon::parse($c['debe_desde'])->format('d/m/Y') }}</div>
+                                            @endif
+                                        @elseif($c['dias'] === 0)
+                                            <span class="text-xs font-medium text-gray-800">Vence hoy</span>
+                                        @else
+                                            <span class="text-xs text-gray-500">Vence en {{ -$c['dias'] }} {{ $c['dias'] === -1 ? 'día' : 'días' }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 text-right whitespace-nowrap">
+                                        <a href="{{ route('pagos.create', ['cliente_id' => $c['cliente_id'], 'servicio_id' => $c['servicio_id']]) }}"
+                                           class="text-xs font-medium text-blue-700 hover:underline">Registrar pago</a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    @endif
+
     <!-- 2. Por fecha de cobro: cuándo entró el dinero -->
     <div class="bg-white rounded-lg shadow-sm p-5">
         <x-reportes.barras

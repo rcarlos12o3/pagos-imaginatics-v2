@@ -9,3 +9,64 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/*
+ * Compatibilidad con las vistas escritas para Tailwind 3 + @tailwindcss/forms:
+ *  - En Tailwind 4 el color de borde por defecto es currentColor (bordes negros); se vuelve al gris de v3.
+ *  - Los campos de formulario no traen borde ni relleno; se les da el estilo base que esperan las vistas
+ *    (las clases de cada vista, p. ej. border-red-500 o px-2, siguen teniendo prioridad).
+ */
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+
+    input:where([type='text'], [type='email'], [type='number'], [type='date'], [type='datetime-local'],
+        [type='month'], [type='time'], [type='search'], [type='tel'], [type='url'], [type='password']),
+    select,
+    textarea {
+        border-width: 1px;
+        border-color: var(--color-gray-300);
+        border-radius: var(--radius-md);
+        background-color: var(--color-white);
+        padding: 0.5rem 0.75rem;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    select:where(:not([multiple]):not([size])) {
+        appearance: none;
+        padding-right: 2.25rem;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+        background-position: right 0.5rem center;
+        background-repeat: no-repeat;
+        background-size: 1.25em 1.25em;
+    }
+
+    input:where([type='checkbox'], [type='radio']) {
+        width: 1rem;
+        height: 1rem;
+        border-width: 1px;
+        border-color: var(--color-gray-300);
+        accent-color: var(--color-blue-600);
+    }
+
+    input:where(:not([type='checkbox']):not([type='radio'])):focus,
+    select:focus,
+    textarea:focus {
+        outline: 2px solid transparent;
+        border-color: var(--color-blue-500);
+        box-shadow: 0 0 0 1px var(--color-blue-500);
+    }
+
+    input:disabled,
+    select:disabled,
+    textarea:disabled {
+        background-color: var(--color-gray-50);
+        color: var(--color-gray-500);
+    }
+}

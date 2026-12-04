@@ -14,7 +14,16 @@
 
 @section('content')
 <div class="max-w-3xl">
-    <form action="{{ route('pagos.update', $pago) }}" method="POST" class="bg-white shadow-sm rounded-lg p-6 space-y-6">
+    <form action="{{ route('pagos.update', $pago) }}" method="POST" class="bg-white shadow-sm rounded-lg p-6 space-y-6"
+          x-data="{
+              metodoPago: {{ \Illuminate\Support\Js::from(old('metodo_pago', $pago->metodo_pago)) }},
+              banco: {{ \Illuminate\Support\Js::from(old('banco', $pago->banco) ?? '') }},
+          }"
+          x-init="$watch('metodoPago', m => {
+              if (m === 'yape') banco = 'BCP';
+              else if (m === 'plin' && !['interbank', 'bbva', 'scotiabank'].includes(banco.toLowerCase())) banco = 'Interbank';
+              else if (m === 'efectivo') banco = '';
+          })">
         @csrf
         @method('PUT')
 
@@ -52,37 +61,22 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <!-- Método de Pago -->
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Método de Pago *</label>
-                <select name="metodo_pago"
-                        required
-                        class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                    <option value="transferencia" {{ old('metodo_pago', $pago->metodo_pago) == 'transferencia' ? 'selected' : '' }}>Transferencia</option>
-                    <option value="deposito" {{ old('metodo_pago', $pago->metodo_pago) == 'deposito' ? 'selected' : '' }}>Depósito</option>
-                    <option value="yape" {{ old('metodo_pago', $pago->metodo_pago) == 'yape' ? 'selected' : '' }}>Yape</option>
-                    <option value="plin" {{ old('metodo_pago', $pago->metodo_pago) == 'plin' ? 'selected' : '' }}>Plin</option>
-                    <option value="efectivo" {{ old('metodo_pago', $pago->metodo_pago) == 'efectivo' ? 'selected' : '' }}>Efectivo</option>
-                    <option value="otro" {{ old('metodo_pago', $pago->metodo_pago) == 'otro' ? 'selected' : '' }}>Otro</option>
-                </select>
-                @error('metodo_pago')
-                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
+        <!-- Método de Pago -->
+        <div>
+            <span class="block text-sm font-medium text-gray-700 mb-2">Método de Pago *</span>
+            <x-selector-metodo-pago />
+            @error('metodo_pago')
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
 
-            <!-- Banco -->
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Banco</label>
-                <input type="text"
-                       name="banco"
-                       value="{{ old('banco', $pago->banco) }}"
-                       placeholder="Ej: BCP, Scotiabank, Interbank"
-                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                @error('banco')
-                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
+        <!-- Banco: botones según el método -->
+        <div x-show="['transferencia', 'deposito', 'yape', 'plin'].includes(metodoPago)">
+            <span class="block text-sm font-medium text-gray-700 mb-2">Banco</span>
+            <x-selector-banco />
+            @error('banco')
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+            @enderror
         </div>
 
         <!-- Número de Operación -->
@@ -131,8 +125,8 @@
                class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Cancelar
             </a>
-            <button type="submit"
-                    class="px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700">
+            <button type="submit" :disabled="!metodoPago"
+                    class="disabled:opacity-50 px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700">
                 Actualizar Pago
             </button>
         </div>

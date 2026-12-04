@@ -181,7 +181,14 @@ class ReporteFinancieroTest extends TestCase
 
         $this->get(route('reportes.index', ['moneda' => 'USD']))
             ->assertOk()
-            ->assertSee('US$ 120.00');
+            ->assertSee('US$ 120.00')
+            ->assertSee('Por cobrar de los vencimientos de noviembre 2026'); // por defecto, el mes anterior
+
+        $this->get(route('reportes.index', ['moneda' => 'USD', 'mes_cobranza' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Por cobrar de los vencimientos de diciembre 2026')
+            ->assertSee('Vence en 5 días')
+            ->assertSee('Registrar pago');
     }
 
     private function registrarPago(ServicioContratado $servicio, string $monto, string $fecha): HistorialPago
@@ -227,6 +234,35 @@ class ReporteFinancieroTest extends TestCase
         $this->assertEquals(150.0, $meses['2026-12']['cobrado']);  // 120 + 30
         $this->assertEquals(4, $meses['2026-12']['cantidad']);
         $this->assertFalse($meses['2026-12']['cerrado']);
+
+        // Hoy es 15/12: lo no cobrado se separa en vencido y por vencer
+        $this->assertEquals(80.0, $meses['2026-12']['vencido']);     // el anulado, vencía el 01/12
+        $this->assertEquals(120.0, $meses['2026-12']['por_vencer']); // 70 del parcial (20/12) + 50 (25/12)
+        $this->assertSame(60, $meses['2026-12']['porcentaje_vencido']); // de 200 vencidos se cobraron 120
+        $this->assertSame(70, $meses['2026-11']['porcentaje_vencido']); // 120 de 170
+
+        // Lista de cobranza: lo que falta de cada mes, primero lo más atrasado
+        $servicio = new ReporteFinancieroService(now(), '2026-11-01');
+        $noviembre = $servicio->porCobrarDelMes('PEN', '2026-11');
+        $this->assertCount(1, $noviembre);
+        $this->assertSame('2026-11-25', $noviembre[0]['fecha']);
+        $this->assertEquals(50.0, $noviembre[0]['pendiente']);
+        $this->assertSame(20, $noviembre[0]['dias']);
+        $this->assertTrue($noviembre[0]['vencido']);
+
+        $diciembre = $servicio->porCobrarDelMes('PEN', '2026-12');
+        $this->assertSame(['2026-12-01', '2026-12-20', '2026-12-25'], array_column($diciembre, 'fecha'));
+        $this->assertEquals([80.0, 70.0, 50.0], array_column($diciembre, 'pendiente'));
+        $this->assertEquals(30.0, $diciembre[1]['abonado']);
+        $this->assertSame(-5, $diciembre[1]['dias']); // vence en 5 días
+        $this->assertSame('Cliente A', $diciembre[0]['cliente']);
+        $this->assertSame('Hosting', $diciembre[0]['servicio']);
+
+        $this->assertSame([], $servicio->porCobrarDelMes('PEN', '2026-10')); // sin datos
+
+        // El de 50 no paga desde noviembre: en diciembre se avisa desde cuándo debe
+        $this->assertNull($noviembre[0]['debe_desde']);
+        $this->assertSame('2026-11-25', $diciembre[2]['debe_desde']);
     }
 
     public function test_vencimientos_servicio_sin_renovacion_pagado_no_queda_pendiente(): void
