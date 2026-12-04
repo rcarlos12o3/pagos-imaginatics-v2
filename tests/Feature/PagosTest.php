@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Bitacora;
 use App\Models\HistorialPago;
 use App\Models\ServicioContratado;
 use App\Models\Usuario;
@@ -319,5 +320,56 @@ class PagosTest extends TestCase
             ->assertSee('S/ 100.00')
             ->set('moneda', 'USD')
             ->assertDontSee('S/ 100.00');
+    }
+
+    public function test_bitacora_registra_pago_y_cambios_del_servicio_con_contexto(): void
+    {
+        $servicio = $this->servicio();
+
+        $this->pagar(['monto_pagado' => '100.00', 'servicios_pagados' => [$servicio->id]])->assertSessionHasNoErrors();
+        $pago = HistorialPago::firstOrFail();
+
+        $alta = Bitacora::where('entidad', 'pago')->where('accion', 'creado')->firstOrFail();
+        $this->assertSame($pago->id, (int) $alta->entidad_id);
+        $this->assertSame('Registrar pago', $alta->origen);
+        $this->assertSame('Tester', $alta->usuario);
+        $this->assertSame([null, '100.00'], $alta->cambios['monto_pagado']);
+
+        // El vencimiento que adelantó el pago queda registrado y vinculado al pago
+        $cambioServicio = Bitacora::where('entidad', 'servicio')->where('accion', 'modificado')->firstOrFail();
+        $this->assertSame("Por el pago #{$pago->id}", $cambioServicio->contexto);
+        $this->assertSame(['2026-12-01', '2027-01-01'], $cambioServicio->cambios['fecha_vencimiento']);
+        $this->assertStringContainsString('Hosting de Cliente A', $cambioServicio->descripcion);
+    }
+
+    public function test_bitacora_registra_la_anulacion_con_motivo(): void
+    {
+        $servicio = $this->servicio();
+        $this->pagar(['monto_pagado' => '100.00', 'servicios_pagados' => [$servicio->id]]);
+        $pago = HistorialPago::firstOrFail();
+
+        $this->post(route('pagos.anular', $pago), ['motivo_anulacion' => 'Depósito rebotado'])->assertSessionHasNoErrors();
+
+        $anulacion = Bitacora::where('entidad', 'pago')->where('accion', 'anulado')->firstOrFail();
+        $this->assertSame('Anular pago', $anulacion->origen);
+        $this->assertSame([null, 'Depósito rebotado'], $anulacion->cambios['motivo_anulacion']);
+
+        $reversion = Bitacora::where('entidad', 'servicio')->where('contexto', "Por la anulación del pago #{$pago->id}")->firstOrFail();
+        $this->assertSame(['2027-01-01', '2026-12-01'], $reversion->cambios['fecha_vencimiento']);
+    }
+
+    public function test_bitacora_no_registra_si_nada_cambio_y_se_ve_en_pantalla(): void
+    {
+        $servicio = $this->servicio();
+        $antes = Bitacora::count();
+
+        $servicio->update(['precio' => '100.00']); // mismo valor
+        $this->assertSame($antes, Bitacora::count());
+
+        $servicio->update(['precio' => '120.00']);
+        $this->assertSame(['100.00', '120.00'], Bitacora::latest('id')->first()->cambios['precio']);
+
+        $this->get(route('bitacora.index'))->assertOk()->assertSee('Hosting de Cliente A')->assertSee('120.00');
+        $this->get(route('bitacora.index', ['entidad' => 'servicio', 'id' => $servicio->id]))->assertOk()->assertSee('120.00');
     }
 }

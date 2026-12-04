@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\HistorialPago;
 use App\Models\PagoAplicacion;
 use App\Models\ServicioContratado;
+use App\Support\Bitacora;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -60,9 +61,11 @@ class PagoService
                 'idempotency_key' => $datos['idempotency_key'] ?? null,
             ]);
 
-            foreach ($asignaciones as $servicioId => $monto) {
-                $this->aplicarAServicio($pago, $servicios[$servicioId], self::aCentimos($monto), $datos['fecha_pago']);
-            }
+            Bitacora::conContexto("Por el pago #{$pago->id}", function () use ($asignaciones, $pago, $servicios, $datos) {
+                foreach ($asignaciones as $servicioId => $monto) {
+                    $this->aplicarAServicio($pago, $servicios[$servicioId], self::aCentimos($monto), $datos['fecha_pago']);
+                }
+            });
 
             return $pago;
         });
@@ -120,7 +123,7 @@ class PagoService
                 $servicio->monto_abonado = $aplicacion->monto_abonado_anterior;
                 $servicio->fecha_vencimiento = $aplicacion->fecha_vencimiento_anterior;
                 $servicio->fecha_ultima_factura = $aplicacion->fecha_ultima_factura_anterior;
-                $servicio->save();
+                Bitacora::conContexto("Por la anulación del pago #{$pago->id}", fn () => $servicio->save());
             }
 
             if ($aplicaciones->isEmpty() && !empty($pago->servicios_pagados)) {

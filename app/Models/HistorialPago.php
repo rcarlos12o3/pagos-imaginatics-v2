@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class HistorialPago extends Model
 {
+    use Auditable;
+
+    public const ENTIDAD_BITACORA = 'pago';
+
     protected $table = 'historial_pagos';
 
     public $timestamps = false;
@@ -137,5 +142,18 @@ class HistorialPago extends Model
     public function scopeRecientes($query, $dias = 30)
     {
         return $query->where('fecha_pago', '>=', now()->subDays($dias));
+    }
+
+    public function descripcionBitacora(): string
+    {
+        $cliente = Cliente::whereKey($this->cliente_id)->value('razon_social') ?? "cliente #{$this->cliente_id}";
+
+        return "Pago #{$this->id}: " . self::simbolo($this->moneda) . ' ' . number_format((float) $this->monto_pagado, 2) . " de {$cliente}";
+    }
+
+    /** Un cambio de estado a anulado se registra como anulación */
+    public function accionBitacora(array $cambios): string
+    {
+        return ($cambios['estado'][1] ?? null) === self::ESTADO_ANULADO ? 'anulado' : 'modificado';
     }
 }

@@ -113,6 +113,18 @@
                           class="text-sm font-medium">Reportes</span>
                 </a>
 
+                <a href="{{ route('bitacora.index') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all {{ request()->routeIs('bitacora.*') ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50' }}">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 21H6a2 2 0 01-2-2V5a2 2 0 012-2h7l5 5v3M8 9h3M8 13h4m6.5 8l-1.8-1.8m.8-2.7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    <span x-show="hovered || pinned"
+                          x-transition:enter="transition ease-out duration-200 delay-75"
+                          x-transition:enter-start="opacity-0"
+                          x-transition:enter-end="opacity-100"
+                          class="text-sm font-medium">Bitácora</span>
+                </a>
+
                 <a href="{{ route('envios.index') }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all {{ request()->routeIs('envios.*') ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50' }}">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

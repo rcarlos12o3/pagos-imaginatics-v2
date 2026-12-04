@@ -3,6 +3,10 @@
 @section('title', 'Editar Cliente')
 
 @section('actions')
+    <a href="{{ route('bitacora.index', ['entidad' => 'cliente', 'id' => $cliente->id]) }}"
+       class="inline-flex items-center px-3 py-2 mr-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
+        Historial de cambios
+    </a>
     <a href="{{ route('clientes.index') }}"
        class="inline-flex items-center px-3 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">

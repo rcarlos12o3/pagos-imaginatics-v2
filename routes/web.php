@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\ComunicacionController;
 use App\Http\Controllers\DashboardController;
@@ -76,6 +77,9 @@ Route::middleware(['auth'])->group(function () {
 
     // Reportes financieros
     Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
+
+    // Bitácora de cambios
+    Route::get('/bitacora', [BitacoraController::class, 'index'])->name('bitacora.index');
 
     // Comunicaciones
     Route::get('/comunicaciones', [ComunicacionController::class, 'index'])->name('comunicaciones.index');

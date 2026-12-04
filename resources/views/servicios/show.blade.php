@@ -33,6 +33,11 @@
             Editar
         </a>
 
+        <a href="{{ route('bitacora.index', ['entidad' => 'servicio', 'id' => $servicio->id]) }}"
+           class="px-3 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
+            Historial de cambios
+        </a>
+
         <a href="{{ route('servicios.index') }}"
            class="px-3 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
             Volver

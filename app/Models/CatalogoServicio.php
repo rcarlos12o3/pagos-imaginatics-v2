@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CatalogoServicio extends Model
 {
+    use Auditable;
+
+    public const ENTIDAD_BITACORA = 'catalogo';
+
     protected $table = 'catalogo_servicios';
 
     public $timestamps = false;
@@ -58,5 +63,10 @@ class CatalogoServicio extends Model
     public function scopeCategoria($query, $categoria)
     {
         return $query->where('categoria', $categoria);
+    }
+
+    public function descripcionBitacora(): string
+    {
+        return $this->nombre ?? "Plan #{$this->id}";
     }
 }

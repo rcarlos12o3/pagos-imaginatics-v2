@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ServicioContratado extends Model
 {
+    use Auditable;
+
+    public const ENTIDAD_BITACORA = 'servicio';
+
     protected $table = 'servicios_contratados';
 
     public $timestamps = false;
@@ -98,5 +103,13 @@ class ServicioContratado extends Model
     public function scopeCliente($query, $clienteId)
     {
         return $query->where('cliente_id', $clienteId);
+    }
+
+    public function descripcionBitacora(): string
+    {
+        $plan = CatalogoServicio::whereKey($this->servicio_id)->value('nombre') ?? 'Servicio';
+        $cliente = Cliente::whereKey($this->cliente_id)->value('razon_social') ?? "cliente #{$this->cliente_id}";
+
+        return "{$plan} de {$cliente}";
     }
 }
