@@ -16,6 +16,18 @@ class TextoTest extends TestCase
         $this->assertSame('⏰ ÚLTIMO DÍA', Texto::reparar('ÔÅ░ ├ÜLTIMO D├ìA'));
     }
 
+    public function test_repara_utf8_leido_como_windows_1252(): void
+    {
+        $this->assertSame('Máximo de recordatorios', Texto::reparar('MÃ¡ximo de recordatorios'));
+        $this->assertSame('Configuración y sesión', Texto::reparar('ConfiguraciÃ³n y sesiÃ³n'));
+    }
+
+    public function test_no_produce_caracteres_inesperados(): void
+    {
+        // "MÃ¡ximo" revertido como CP850 daría "Mǭximo": nunca debe salir algo así
+        $this->assertDoesNotMatchRegularExpression('/ǭ/u', Texto::reparar('MÃ¡ximo'));
+    }
+
     public function test_decodifica_entidades_html(): void
     {
         $this->assertSame('A & J NEGOCIACIONES', Texto::reparar('A &amp; J NEGOCIACIONES'));
