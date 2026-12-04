@@ -17,6 +17,41 @@
     <form action="{{ route('pagos.store') }}" method="POST" class="bg-white shadow-sm rounded-lg p-6 space-y-6" x-data="pagoForm()">
         @csrf
 
+        <!-- Aviso de pago duplicado -->
+        @if(session('pago_duplicado'))
+            @php $dup = session('pago_duplicado'); @endphp
+            <div class="rounded-lg border border-yellow-300 bg-yellow-50 p-4">
+                <div class="flex">
+                    <svg class="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <div class="ml-3 flex-1">
+                        <h3 class="text-sm font-semibold text-yellow-800">
+                            El método y número de operación ya están registrados
+                        </h3>
+                        <p class="mt-1 text-sm text-yellow-700">
+                            Ya existe un pago por <strong>{{ $dup['metodo_pago'] }}</strong> con N° de operación
+                            <strong>{{ $dup['numero_operacion'] }}</strong>:
+                            {{ $dup['cliente'] }} — {{ $dup['monto_pagado'] }} el {{ $dup['fecha_pago'] }}.
+                        </p>
+                        <p class="mt-1 text-sm text-yellow-700">¿Deseas continuar de todas maneras?</p>
+                        <div class="mt-3 flex gap-3">
+                            <input type="hidden" name="confirmar_duplicado" value="0" x-ref="confirmarDuplicado">
+                            <button type="button"
+                                    @click="$refs.confirmarDuplicado.value = '1'; $el.form.requestSubmit()"
+                                    class="px-3 py-1.5 bg-yellow-600 rounded-md text-xs font-semibold text-white uppercase tracking-wider hover:bg-yellow-700">
+                                Sí, registrar de todas maneras
+                            </button>
+                            <a href="{{ route('pagos.index') }}" target="_blank"
+                               class="px-3 py-1.5 border border-yellow-400 rounded-md text-xs font-semibold text-yellow-800 uppercase tracking-wider hover:bg-yellow-100">
+                                Ver pagos
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <!-- Información del Cliente -->
         @if($cliente)
             <input type="hidden" name="cliente_id" value="{{ $cliente->id }}">
@@ -42,7 +77,6 @@
                             <input type="checkbox"
                                    name="servicios_pagados[]"
                                    value="{{ $servicio->id }}"
-                                   @if($serviciosSeleccionados->count() == 1) checked @endif
                                    x-model="serviciosSeleccionados"
                                    @change="calcularTotal()"
                                    class="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500">
@@ -170,7 +204,7 @@
 <script>
 function pagoForm() {
     return {
-        serviciosSeleccionados: @json($serviciosSeleccionados->pluck('id')->toArray()),
+        serviciosSeleccionados: @json(array_map('strval', old('servicios_pagados', $serviciosSeleccionados->pluck('id')->toArray()))),
         metodoPago: '{{ old("metodo_pago") }}',
         banco: '{{ old("banco") }}',
         montoPagado: {{ old('monto_pagado', 0) }},

@@ -187,18 +187,65 @@
                                 </span>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                <a href="{{ route('servicios.show', $servicio->contrato_id) }}"
-                                   class="text-blue-600 hover:text-blue-900 mr-3">
-                                    Ver Detalle
-                                </a>
-                                <a href="{{ route('envios.index', ['cliente_id' => $servicio->cliente_id]) }}"
-                                   class="text-green-600 hover:text-green-900 mr-3">
-                                    Ver Órdenes
-                                </a>
-                                <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->contrato_id]) }}"
-                                   class="text-purple-600 hover:text-purple-900">
-                                    Registrar Pago
-                                </a>
+                                <div x-data="{
+                                        open: false,
+                                        top: 0,
+                                        left: 0,
+                                        toggle() {
+                                            if (this.open) { this.open = false; return; }
+                                            const r = this.$refs.btn.getBoundingClientRect();
+                                            const menuHeight = 140;
+                                            this.left = r.right - 192;
+                                            this.top = (r.bottom + menuHeight > window.innerHeight) ? r.top - menuHeight - 4 : r.bottom + 4;
+                                            this.open = true;
+                                        }
+                                     }"
+                                     @click.outside="open = false"
+                                     @keydown.escape.window="open = false"
+                                     @scroll.window="open = false"
+                                     @resize.window="open = false"
+                                     class="inline-block text-left">
+                                    <button type="button"
+                                            x-ref="btn"
+                                            @click="toggle()"
+                                            class="p-2 rounded-full text-gray-500 hover:text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            title="Acciones"
+                                            aria-haspopup="true"
+                                            :aria-expanded="open">
+                                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                                            <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"/>
+                                        </svg>
+                                    </button>
+
+                                    <div x-show="open"
+                                         x-transition.opacity.duration.100ms
+                                         :style="`top: ${top}px; left: ${left}px;`"
+                                         style="display: none;"
+                                         class="fixed z-50 w-48 rounded-md bg-white shadow-lg ring-1 ring-black/5 py-1 text-left">
+                                        <a href="{{ route('servicios.show', $servicio->contrato_id) }}"
+                                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                            </svg>
+                                            Ver Detalle
+                                        </a>
+                                        <a href="{{ route('envios.index', ['cliente_id' => $servicio->cliente_id]) }}"
+                                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                            <svg class="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                                            </svg>
+                                            Ver Órdenes
+                                        </a>
+                                        <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->contrato_id]) }}"
+                                           class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                            <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
+                                            </svg>
+                                            Registrar Pago
+                                        </a>
+                                    </div>
+                                </div>
                             </td>
                         </tr>
                     @empty

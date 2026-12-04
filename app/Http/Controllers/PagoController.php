@@ -72,6 +72,29 @@ class PagoController extends Controller
             'observaciones' => 'nullable|string'
         ]);
 
+        // Verificar si ya existe un pago con el mismo método y número de operación
+        $numeroOperacion = trim((string) ($validated['numero_operacion'] ?? ''));
+        if ($numeroOperacion !== '' && !$request->boolean('confirmar_duplicado')) {
+            $duplicado = HistorialPago::with('cliente')
+                ->where('metodo_pago', $validated['metodo_pago'])
+                ->where('numero_operacion', $numeroOperacion)
+                ->latest('fecha_pago')
+                ->first();
+
+            if ($duplicado) {
+                return back()
+                    ->withInput()
+                    ->with('pago_duplicado', [
+                        'id' => $duplicado->id,
+                        'cliente' => $duplicado->cliente->razon_social ?? '—',
+                        'fecha_pago' => Carbon::parse($duplicado->fecha_pago)->format('d/m/Y'),
+                        'monto_pagado' => number_format((float) $duplicado->monto_pagado, 2),
+                        'metodo_pago' => ucfirst($duplicado->metodo_pago),
+                        'numero_operacion' => $duplicado->numero_operacion,
+                    ]);
+            }
+        }
+
         try {
             DB::beginTransaction();
 
