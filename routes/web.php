@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EnvioController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\PagosPendientesController;
+use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RucController;
 use App\Http\Controllers\ServicioContratadoController;
 use Illuminate\Support\Facades\Route;
@@ -72,6 +73,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/pagos/{pago}/edit', [PagoController::class, 'edit'])->name('pagos.edit');
     Route::put('/pagos/{pago}', [PagoController::class, 'update'])->name('pagos.update');
     Route::post('/pagos/{pago}/anular', [PagoController::class, 'anular'])->name('pagos.anular');
+
+    // Reportes financieros
+    Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
 
     // Comunicaciones
     Route::get('/comunicaciones', [ComunicacionController::class, 'index'])->name('comunicaciones.index');

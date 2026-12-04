@@ -1,0 +1,183 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\HistorialPago;
+use App\Models\ServicioContratado;
+use App\Models\Usuario;
+use App\Services\ReporteFinancieroService;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class ReporteFinancieroTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $clienteId;
+    private int $catalogoId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-12-15 10:00:00');
+
+        $this->clienteId = DB::table('clientes')->insertGetId(['ruc' => '20100000001', 'razon_social' => 'Cliente A', 'activo' => true]);
+        $this->catalogoId = DB::table('catalogo_servicios')->insertGetId(['nombre' => 'Hosting', 'activo' => true]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function servicio(array $attrs = []): ServicioContratado
+    {
+        return ServicioContratado::create(array_merge([
+            'cliente_id' => $this->clienteId,
+            'servicio_id' => $this->catalogoId,
+            'precio' => '120.00',
+            'monto_abonado' => '0.00',
+            'moneda' => 'PEN',
+            'periodo_facturacion' => 'mensual',
+            'fecha_vencimiento' => '2026-12-20',
+            'estado' => 'activo',
+            'auto_renovacion' => true,
+        ], $attrs));
+    }
+
+    private function pago(string $fecha, string $monto, string $moneda = 'PEN', string $estado = 'registrado'): void
+    {
+        HistorialPago::create([
+            'cliente_id' => $this->clienteId,
+            'monto_pagado' => $monto,
+            'moneda' => $moneda,
+            'fecha_pago' => $fecha,
+            'metodo_pago' => 'transferencia',
+            'estado' => $estado,
+        ]);
+    }
+
+    public function test_ingresos_mensuales_por_moneda_sin_anulados(): void
+    {
+        $this->pago('2026-12-02', '100.00');
+        $this->pago('2026-12-10', '50.50');
+        $this->pago('2026-12-11', '999.00', 'PEN', 'anulado');
+        $this->pago('2026-12-05', '30.00', 'USD');
+        $this->pago('2026-01-31', '70.00');
+        $this->pago('2025-12-31', '500.00'); // fuera de los últimos 12 meses
+
+        $ingresos = (new ReporteFinancieroService())->ingresosMensuales('PEN');
+
+        $this->assertCount(12, $ingresos);
+        $this->assertSame('2026-01', $ingresos[0]['mes']);
+        $this->assertSame(70.0, $ingresos[0]['total']);
+        $this->assertSame('2026-12', $ingresos[11]['mes']);
+        $this->assertSame(150.5, $ingresos[11]['total']);
+        $this->assertSame(2, $ingresos[11]['cantidad']);
+        $this->assertSame(30.0, (new ReporteFinancieroService())->ingresosMensuales('USD')[11]['total']);
+    }
+
+    public function test_resumen_compara_con_el_mismo_avance(): void
+    {
+        $this->pago('2026-12-10', '200.00');
+        $this->pago('2026-11-14', '100.00');
+        $this->pago('2026-11-20', '900.00'); // después del día 15 del mes anterior: no cuenta
+        $this->pago('2025-06-01', '50.00');
+        $this->pago('2026-03-01', '100.00');
+
+        $r = (new ReporteFinancieroService())->resumen('PEN');
+
+        $this->assertSame(200.0, $r['cobrado_mes']);
+        $this->assertSame(100.0, $r['cobrado_mes_anterior']);
+        $this->assertSame(100.0, $r['variacion_mes']);
+        $this->assertSame(1300.0, $r['acumulado_anio']);
+        $this->assertSame(50.0, $r['acumulado_anio_anterior']);
+    }
+
+    public function test_ingreso_recurrente_mensualiza_por_periodo(): void
+    {
+        $this->servicio(['precio' => '120.00', 'periodo_facturacion' => 'mensual']);
+        $this->servicio(['precio' => '1200.00', 'periodo_facturacion' => 'anual']);
+        $this->servicio(['precio' => '300.00', 'periodo_facturacion' => 'trimestral']);
+        $this->servicio(['precio' => '999.00', 'estado' => 'suspendido']);
+        $this->servicio(['precio' => '50.00', 'moneda' => 'USD']);
+
+        $inactivo = DB::table('clientes')->insertGetId(['ruc' => '20100000009', 'razon_social' => 'Inactivo', 'activo' => false]);
+        $this->servicio(['precio' => '240.00', 'cliente_id' => $inactivo]);
+
+        $aviso = (new ReporteFinancieroService())->serviciosConClienteInactivo('PEN');
+        $this->assertSame(1, $aviso['servicios']);
+        $this->assertSame(240.0, $aviso['mensual']);
+
+        $r = (new ReporteFinancieroService())->ingresoRecurrente('PEN');
+
+        $this->assertSame(320.0, $r['mensual']); // 120 + 100 + 100
+        $this->assertSame(3840.0, $r['anual']);
+        $this->assertSame(3, $r['servicios']);
+    }
+
+    public function test_proyeccion_reparte_vencimientos_futuros(): void
+    {
+        // Mensual que vence el 20/12 con 20 abonados: dic = 100, luego 120 cada mes
+        $this->servicio(['monto_abonado' => '20.00']);
+        // Anual vencido en marzo: su próximo vencimiento futuro es marzo 2027 (la deuda actual va a cartera)
+        $this->servicio(['precio' => '600.00', 'periodo_facturacion' => 'anual', 'fecha_vencimiento' => '2026-03-01']);
+        // Sin renovación automática: solo su vencimiento actual
+        $this->servicio(['precio' => '80.00', 'auto_renovacion' => false, 'fecha_vencimiento' => '2027-01-10']);
+        // Sin renovación y vencido: no proyecta nada
+        $this->servicio(['precio' => '45.00', 'auto_renovacion' => false, 'fecha_vencimiento' => '2026-12-01']);
+
+        $p = collect((new ReporteFinancieroService())->proyeccion('PEN'))->keyBy('mes');
+
+        $this->assertCount(12, $p);
+        $this->assertSame(100.0, $p['2026-12']['total']);
+        $this->assertSame(200.0, $p['2027-01']['total']); // 120 + 80
+        $this->assertSame(720.0, $p['2027-03']['total']); // 120 + 600
+        $this->assertSame(120.0, $p['2027-11']['total']);
+        // 12 vencimientos del mensual + 1 del anual + 1 del que no renueva
+        $this->assertSame(14, collect($p)->sum('cantidad'));
+    }
+
+    public function test_cartera_por_antiguedad_y_cliente(): void
+    {
+        $this->servicio(['fecha_vencimiento' => '2026-12-10', 'monto_abonado' => '20.00']); // 5 días, saldo 100
+        $this->servicio(['fecha_vencimiento' => '2026-10-16']);                              // 60 días, 120
+        $this->servicio(['fecha_vencimiento' => '2026-09-01', 'precio' => '300.00']);         // 105 días, 300
+        $this->servicio(['fecha_vencimiento' => '2026-12-20']);                              // no vencido
+        $this->servicio(['fecha_vencimiento' => '2026-01-01', 'moneda' => 'USD']);            // otra moneda
+
+        $c = (new ReporteFinancieroService())->cartera('PEN');
+        $tramos = collect($c['tramos'])->keyBy('clave');
+
+        $this->assertSame(520.0, $c['total']);
+        $this->assertSame(3, $c['servicios']);
+        $this->assertSame(100.0, $tramos['1-30']['total']);
+        $this->assertSame(120.0, $tramos['31-60']['total']);
+        $this->assertSame(0.0, $tramos['61-90']['total']);
+        $this->assertSame(300.0, $tramos['90+']['total']);
+        $this->assertSame(105, $c['top_clientes'][0]['dias_max']);
+    }
+
+    public function test_pagina_de_reportes_renderiza(): void
+    {
+        $usuario = new Usuario(['nombre' => 'Tester']);
+        $usuario->id = 1;
+        $this->actingAs($usuario);
+
+        $this->servicio(['moneda' => 'USD']);
+        $this->pago('2026-12-02', '100.00');
+
+        $this->get(route('reportes.index'))
+            ->assertOk()
+            ->assertSee('Ingresos cobrados por mes')
+            ->assertSee('S/ 100.00')
+            ->assertSee('US$ Dólares');
+
+        $this->get(route('reportes.index', ['moneda' => 'USD']))
+            ->assertOk()
+            ->assertSee('US$ 120.00');
+    }
+}
