@@ -240,4 +240,74 @@ class ReporteFinancieroTest extends TestCase
         $this->assertEquals(300.0, $diciembre['cobrado']);
         $this->assertEquals(0.0, $diciembre['pendiente']);
     }
+
+    /** Pago como lo registraba el sistema anterior: sin aplicaciones */
+    private function pagoAntiguo(ServicioContratado $servicio, string $monto, string $fecha, string $vencimientoDespues, string $abonoDespues): HistorialPago
+    {
+        $pago = HistorialPago::create([
+            'cliente_id' => $this->clienteId,
+            'monto_pagado' => $monto,
+            'fecha_pago' => $fecha,
+            'metodo_pago' => 'transferencia',
+            'servicios_pagados' => [(string) $servicio->id],
+        ]);
+        $servicio->update(['fecha_vencimiento' => $vencimientoDespues, 'monto_abonado' => $abonoDespues]);
+
+        return $pago;
+    }
+
+    public function test_reconstruir_aplicaciones_de_pagos_del_sistema_anterior(): void
+    {
+        // Completo: cubrió el vencimiento del 15/11 y lo adelantó al 15/12
+        $a = $this->servicio(['precio' => '77.00', 'fecha_vencimiento' => '2026-11-15']);
+        $pagoA = $this->pagoAntiguo($a, '77.00', '2026-12-02', '2026-12-15', '0.00');
+
+        // Parcial de 30 y luego 70 que completa el vencimiento del 10/12
+        $b = $this->servicio(['precio' => '100.00', 'fecha_vencimiento' => '2026-12-10']);
+        $parcial = $this->pagoAntiguo($b, '30.00', '2026-12-01', '2026-12-10', '30.00');
+        $completa = $this->pagoAntiguo($b, '70.00', '2026-12-03', '2027-01-10', '0.00');
+
+        // Antiguo y después uno nuevo (con aplicación exacta)
+        $c = $this->servicio(['precio' => '50.00', 'fecha_vencimiento' => '2026-11-20']);
+        $antiguoC = $this->pagoAntiguo($c, '50.00', '2026-12-02', '2026-12-20', '0.00');
+        $this->registrarPago($c->fresh(), '50.00', '2026-12-04');
+
+        // Anterior al rango: no se toca
+        $d = $this->servicio(['precio' => '60.00', 'fecha_vencimiento' => '2026-10-05']);
+        $viejo = $this->pagoAntiguo($d, '60.00', '2026-11-20', '2026-11-05', '0.00');
+
+        $this->artisan('pagos:reconstruir-aplicaciones')->assertSuccessful();
+        $this->assertSame(1, \App\Models\PagoAplicacion::count()); // sin --aplicar solo la del pago nuevo
+
+        $this->artisan('pagos:reconstruir-aplicaciones', ['--aplicar' => true])->assertSuccessful();
+
+        $ap = fn (HistorialPago $p) => \App\Models\PagoAplicacion::where('pago_id', $p->id)->firstOrFail();
+        $this->assertSame('2026-11-15', $ap($pagoA)->fecha_vencimiento_anterior->format('Y-m-d'));
+        $this->assertSame(1, (int) $ap($pagoA)->periodos_renovados);
+        $this->assertTrue($ap($pagoA)->reconstruida);
+
+        $this->assertSame('2026-12-10', $ap($parcial)->fecha_vencimiento_anterior->format('Y-m-d'));
+        $this->assertSame('30.00', $ap($parcial)->monto_abonado_nuevo);
+        $this->assertSame('2026-12-10', $ap($completa)->fecha_vencimiento_anterior->format('Y-m-d'));
+        $this->assertSame('30.00', $ap($completa)->monto_abonado_anterior);
+
+        $this->assertSame('2026-11-20', $ap($antiguoC)->fecha_vencimiento_anterior->format('Y-m-d'));
+        $this->assertFalse(\App\Models\PagoAplicacion::where('pago_id', $viejo->id)->exists());
+
+        // Volver a ejecutarlo no duplica nada
+        $antes = \App\Models\PagoAplicacion::count();
+        $this->artisan('pagos:reconstruir-aplicaciones', ['--aplicar' => true])->assertSuccessful();
+        $this->assertSame($antes, \App\Models\PagoAplicacion::count());
+
+        // En el reporte: noviembre 77 + 50 cobrados; diciembre B completo (100) y C del 20/12 (50)
+        $meses = collect((new ReporteFinancieroService(now(), '2026-11-01'))->vencimientosPorMes('PEN'))->keyBy('mes');
+        $this->assertEquals(127.0, $meses['2026-11']['cobrado']);
+        $this->assertEquals(60.0, $meses['2026-11']['pendiente']); // D: vence 05/11, sin pagar
+        $this->assertEquals(150.0, $meses['2026-12']['cobrado']);
+
+        // Anular un pago reconstruido no revierte el servicio: avisa para revisarlo a mano
+        $advertencias = app(\App\Services\PagoService::class)->anular($pagoA, 'Prueba', 'Tester');
+        $this->assertSame('2026-12-15', $a->fresh()->fecha_vencimiento->format('Y-m-d'));
+        $this->assertStringContainsString('sistema anterior', $advertencias[0]);
+    }
 }

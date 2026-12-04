@@ -90,6 +90,14 @@ class PagoService
             $advertencias = [];
             $aplicaciones = $pago->aplicaciones()->orderByDesc('id')->get();
 
+            // Aplicaciones reconstruidas (pagos del sistema anterior): son una deducción, no un
+            // registro exacto del estado previo; no se revierte automáticamente con ellas.
+            if ($aplicaciones->contains('reconstruida', true)) {
+                $advertencias[] = "El pago #{$pago->id} se registró con el sistema anterior: revise manualmente el saldo y vencimiento de los servicios asociados (IDs: "
+                    . $aplicaciones->pluck('servicio_contratado_id')->unique()->implode(', ') . ').';
+                $aplicaciones = collect();
+            }
+
             foreach ($aplicaciones as $aplicacion) {
                 $servicio = ServicioContratado::with('catalogoServicio')
                     ->whereKey($aplicacion->servicio_contratado_id)
@@ -126,7 +134,7 @@ class PagoService
                 Bitacora::conContexto("Por la anulación del pago #{$pago->id}", fn () => $servicio->save());
             }
 
-            if ($aplicaciones->isEmpty() && !empty($pago->servicios_pagados)) {
+            if ($aplicaciones->isEmpty() && !$advertencias && !empty($pago->servicios_pagados)) {
                 $advertencias[] = "El pago #{$pago->id} es anterior al control de aplicaciones: revise manualmente el saldo y vencimiento de los servicios asociados (IDs: "
                     . implode(', ', $pago->servicios_pagados) . ').';
             }
@@ -154,6 +162,19 @@ class PagoService
             'semestral' => $f->addMonthsNoOverflow(6),
             'anual' => $f->addYearNoOverflow(),
             default => $f->addMonthNoOverflow(),
+        })->format('Y-m-d');
+    }
+
+    /** Inverso de siguienteVencimiento: el vencimiento un periodo antes */
+    public static function vencimientoAnterior(string $fecha, ?string $periodo): string
+    {
+        $f = Carbon::parse($fecha);
+
+        return (match ($periodo) {
+            'trimestral' => $f->subMonthsNoOverflow(3),
+            'semestral' => $f->subMonthsNoOverflow(6),
+            'anual' => $f->subYearNoOverflow(),
+            default => $f->subMonthNoOverflow(),
         })->format('Y-m-d');
     }
 

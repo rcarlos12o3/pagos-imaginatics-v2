@@ -21,6 +21,7 @@ class PagoAplicacion extends Model
         'fecha_vencimiento_nueva',
         'fecha_ultima_factura_anterior',
         'periodos_renovados',
+        'reconstruida',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class PagoAplicacion extends Model
         'fecha_vencimiento_nueva' => 'date',
         'fecha_ultima_factura_anterior' => 'date',
         'creado_en' => 'datetime',
+        'reconstruida' => 'boolean',
     ];
 
     public function pago(): BelongsTo
