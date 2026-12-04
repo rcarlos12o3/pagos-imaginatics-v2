@@ -2,11 +2,17 @@
 
 namespace App\Models;
 
+use App\Support\Texto;
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cliente extends Model
 {
+    use Auditable;
+
+    public const ENTIDAD_BITACORA = 'cliente';
+
     protected $table = 'clientes';
 
     const CREATED_AT = 'fecha_creacion';
@@ -36,6 +42,20 @@ class Cliente extends Model
         'fecha_creacion' => 'datetime',
         'fecha_actualizacion' => 'datetime',
     ];
+
+    /** Textos que se reparan al guardar (CSV de Excel/Windows, entidades HTML) */
+    private const TEXTOS_REPARABLES = ['razon_social', 'nombre_comercial', 'direccion', 'contacto_nombre', 'contacto_cargo'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Cliente $cliente) {
+            foreach (self::TEXTOS_REPARABLES as $campo) {
+                if ($cliente->isDirty($campo)) {
+                    $cliente->{$campo} = Texto::reparar($cliente->{$campo});
+                }
+            }
+        });
+    }
 
     public function serviciosContratados(): HasMany
     {
@@ -73,5 +93,10 @@ class Cliente extends Model
     public function getContactoNombreAttribute($value): ?string
     {
         return clean_text($value);
+    }
+
+    public function descripcionBitacora(): string
+    {
+        return "{$this->razon_social} (RUC {$this->ruc})";
     }
 }
