@@ -30,7 +30,7 @@
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Monto Pagado</label>
                 <div class="block w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                    S/ {{ number_format($pago->monto_pagado, 2) }}
+                    {{ $pago->simbolo_moneda }} {{ number_format($pago->monto_pagado, 2) }}
                 </div>
                 <p class="mt-1 text-xs text-gray-500">
                     El monto no se puede editar. Para corregirlo, anule este pago y registre uno nuevo.

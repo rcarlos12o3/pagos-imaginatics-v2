@@ -30,6 +30,9 @@ class PagosTable extends Component
     #[Debounce(300)]
     public $banco = '';
 
+    #[Debounce(300)]
+    public $moneda = '';
+
     protected $queryString = [];
 
     public function mount()
@@ -64,19 +67,66 @@ class PagosTable extends Component
         $this->resetPage();
     }
 
-    #[Computed]
-    public function estadisticasMes()
+    public function updatingMoneda()
     {
-        return HistorialPago::vigentes()
-            ->whereYear('fecha_pago', now()->year)
-            ->whereMonth('fecha_pago', now()->month)
+        $this->resetPage();
+    }
+
+    /**
+     * Estadísticas del periodo filtrado (mes/año), solo pagos vigentes y separadas por moneda:
+     * nunca se suman soles con dólares.
+     */
+    #[Computed]
+    public function estadisticas(): array
+    {
+        $query = HistorialPago::vigentes();
+        $this->aplicarFiltroFecha($query, 'fecha_pago');
+
+        if ($this->moneda) {
+            $query->where('moneda', $this->moneda);
+        }
+
+        $porMoneda = $query
             ->selectRaw('
+                moneda,
                 COALESCE(SUM(monto_pagado), 0) as total_recaudado,
                 COUNT(*) as cantidad_pagos,
                 COALESCE(AVG(monto_pagado), 0) as pago_promedio,
                 COALESCE(MAX(monto_pagado), 0) as mayor_pago
             ')
-            ->first();
+            ->groupBy('moneda')
+            ->get()
+            ->keyBy('moneda');
+
+        return [
+            'por_moneda' => $porMoneda,
+            'cantidad_pagos' => (int) $porMoneda->sum('cantidad_pagos'),
+            'periodo' => $this->etiquetaPeriodo(),
+        ];
+    }
+
+    private function aplicarFiltroFecha($query, string $columna): void
+    {
+        if ($this->anio) {
+            $query->whereYear($columna, $this->anio);
+        }
+
+        if ($this->mes) {
+            $query->whereMonth($columna, $this->mes);
+        }
+    }
+
+    private function etiquetaPeriodo(): string
+    {
+        if (!$this->anio) {
+            return 'Todo el historial';
+        }
+
+        if (!$this->mes) {
+            return "Año {$this->anio}";
+        }
+
+        return Carbon::create((int) $this->anio, (int) $this->mes, 1)->locale('es')->isoFormat('MMMM YYYY');
     }
 
     #[Computed]
@@ -115,10 +165,12 @@ class PagosTable extends Component
             });
         }
 
-        // Filtro por mes y año
-        if ($this->mes && $this->anio) {
-            $query->whereYear('historial_pagos.fecha_pago', $this->anio)
-                  ->whereMonth('historial_pagos.fecha_pago', $this->mes);
+        // Filtro por mes y año (sin mes: todo el año)
+        $this->aplicarFiltroFecha($query, 'historial_pagos.fecha_pago');
+
+        // Filtro por moneda
+        if ($this->moneda) {
+            $query->where('historial_pagos.moneda', $this->moneda);
         }
 
         // Filtro por método

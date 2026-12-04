@@ -9,19 +9,39 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Cada paso comprueba si ya existe: en MySQL los cambios de estructura no son
+        // transaccionales, así que si la migración falla a medias se puede volver a ejecutar.
         Schema::table('historial_pagos', function (Blueprint $table) {
             // Los pagos ya no se eliminan: se anulan dejando rastro
-            $table->string('estado', 20)->default('registrado')->index();
-            $table->string('anulado_por', 255)->nullable();
-            $table->timestamp('anulado_en')->nullable();
-            $table->text('motivo_anulacion')->nullable();
+            if (!Schema::hasColumn('historial_pagos', 'estado')) {
+                $table->string('estado', 20)->default('registrado')->index();
+            }
+            if (!Schema::hasColumn('historial_pagos', 'anulado_por')) {
+                $table->string('anulado_por', 255)->nullable();
+            }
+            if (!Schema::hasColumn('historial_pagos', 'anulado_en')) {
+                $table->timestamp('anulado_en')->nullable();
+            }
+            if (!Schema::hasColumn('historial_pagos', 'motivo_anulacion')) {
+                $table->text('motivo_anulacion')->nullable();
+            }
 
             // Evita registrar dos veces el mismo envío del formulario
-            $table->string('idempotency_key', 36)->nullable()->unique();
+            if (!Schema::hasColumn('historial_pagos', 'idempotency_key')) {
+                $table->string('idempotency_key', 36)->nullable()->unique();
+            }
         });
 
         // Detalle de cuánto de cada pago se aplicó a cada servicio, con el estado
         // del servicio antes y después, para poder revertir una anulación con exactitud.
+        // Una tabla a medio crear (falló al agregar las FK) se recrea, solo si está vacía
+        if (Schema::hasTable('pago_aplicaciones')) {
+            if (DB::table('pago_aplicaciones')->exists()) {
+                throw new RuntimeException('pago_aplicaciones ya existe y tiene datos: revisar manualmente antes de migrar.');
+            }
+            Schema::drop('pago_aplicaciones');
+        }
+
         Schema::create('pago_aplicaciones', function (Blueprint $table) {
             $table->id();
             // Mismo tipo que el id referenciado: en producción las tablas heredadas usan INT

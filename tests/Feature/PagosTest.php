@@ -260,4 +260,59 @@ class PagosTest extends TestCase
             ->assertSee('Anulado')
             ->assertSee('Anular pago #', false);
     }
+
+    public function test_moneda_del_pago_sale_del_servicio_o_del_formulario(): void
+    {
+        $usd = $this->servicio(['moneda' => 'USD']);
+
+        // Aunque el formulario diga PEN, manda la moneda del servicio
+        $this->pagar(['monto_pagado' => '100.00', 'moneda' => 'PEN', 'servicios_pagados' => [$usd->id]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('USD', HistorialPago::latest('id')->first()->moneda);
+
+        // Sin servicios: la moneda elegida
+        $this->pagar(['monto_pagado' => '20.00', 'moneda' => 'USD'])->assertSessionHasNoErrors();
+        $this->assertSame('USD', HistorialPago::latest('id')->first()->moneda);
+
+        $this->pagar(['monto_pagado' => '20.00'])->assertSessionHasNoErrors();
+        $this->assertSame('PEN', HistorialPago::latest('id')->first()->moneda);
+
+        $this->pagar(['monto_pagado' => '20.00', 'moneda' => 'EUR'])->assertSessionHasErrors('moneda');
+    }
+
+    public function test_no_se_mezclan_monedas_en_un_pago(): void
+    {
+        $pen = $this->servicio();
+        $usd = $this->servicio(['moneda' => 'USD']);
+
+        $this->pagar([
+            'monto_pagado' => '200.00',
+            'servicios_pagados' => [$pen->id, $usd->id],
+            'asignaciones' => [$pen->id => '100.00', $usd->id => '100.00'],
+        ])->assertSessionHasErrors('asignaciones');
+    }
+
+    public function test_estadisticas_separan_soles_y_dolares_y_excluyen_anulados(): void
+    {
+        $pen = $this->servicio();
+        $usd = $this->servicio(['moneda' => 'USD']);
+        $hoy = now()->format('Y-m-d');
+
+        $this->pagar(['monto_pagado' => '100.00', 'servicios_pagados' => [$pen->id], 'fecha_pago' => $hoy]);
+        $this->pagar(['monto_pagado' => '40.00', 'servicios_pagados' => [$usd->id], 'fecha_pago' => $hoy]);
+        $this->pagar(['monto_pagado' => '10.00', 'servicios_pagados' => [$usd->id], 'fecha_pago' => $hoy]);
+        $this->post(route('pagos.anular', HistorialPago::latest('id')->first()), ['motivo_anulacion' => 'Prueba anulado']);
+
+        $stats = \Livewire\Livewire::test(\App\Livewire\PagosTable::class)->instance()->estadisticas;
+
+        $this->assertSame(100.0, (float) $stats['por_moneda']['PEN']->total_recaudado);
+        $this->assertSame(40.0, (float) $stats['por_moneda']['USD']->total_recaudado);
+        $this->assertSame(2, $stats['cantidad_pagos']);
+
+        \Livewire\Livewire::test(\App\Livewire\PagosTable::class)
+            ->assertSee('US$ 40.00')
+            ->assertSee('S/ 100.00')
+            ->set('moneda', 'USD')
+            ->assertDontSee('S/ 100.00');
+    }
 }

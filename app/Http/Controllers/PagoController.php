@@ -76,6 +76,7 @@ class PagoController extends Controller
             'asignaciones' => 'nullable|array',
             'asignaciones.*' => 'nullable|numeric|min:0|decimal:0,2',
             'monto_pagado' => 'required|numeric|gt:0|decimal:0,2|max:99999999.99',
+            'moneda' => 'nullable|in:PEN,USD',
             'fecha_pago' => 'required|date|before_or_equal:today',
             'metodo_pago' => 'required|in:transferencia,deposito,yape,plin,efectivo,otro',
             'numero_operacion' => 'nullable|string|max:50',
@@ -112,7 +113,7 @@ class PagoController extends Controller
                         'id' => $duplicado->id,
                         'cliente' => $duplicado->cliente->razon_social ?? '—',
                         'fecha_pago' => Carbon::parse($duplicado->fecha_pago)->format('d/m/Y'),
-                        'monto_pagado' => number_format((float) $duplicado->monto_pagado, 2),
+                        'monto_pagado' => $duplicado->simbolo_moneda . ' ' . number_format((float) $duplicado->monto_pagado, 2),
                         'metodo_pago' => ucfirst($duplicado->metodo_pago),
                         'numero_operacion' => $duplicado->numero_operacion,
                     ]);

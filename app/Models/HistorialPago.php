@@ -16,6 +16,7 @@ class HistorialPago extends Model
         'cliente_id',
         'factura_id',
         'monto_pagado',
+        'moneda',
         'fecha_pago',
         'metodo_pago',
         'numero_operacion',
@@ -36,6 +37,8 @@ class HistorialPago extends Model
     public const ESTADO_REGISTRADO = 'registrado';
     public const ESTADO_ANULADO = 'anulado';
 
+    public const MONEDAS = ['PEN', 'USD'];
+
     protected $casts = [
         'monto_pagado' => 'decimal:2',
         'fecha_pago' => 'date',
@@ -48,7 +51,23 @@ class HistorialPago extends Model
 
     protected $attributes = [
         'estado' => self::ESTADO_REGISTRADO,
+        'moneda' => 'PEN',
     ];
+
+    /**
+     * Símbolo para mostrar el monto: S/ o US$.
+     */
+    public static function simbolo(?string $moneda): string
+    {
+        return $moneda === 'USD' ? 'US$' : 'S/';
+    }
+
+    protected $appends = ['simbolo_moneda'];
+
+    public function getSimboloMonedaAttribute(): string
+    {
+        return self::simbolo($this->moneda);
+    }
 
     public function aplicaciones(): HasMany
     {

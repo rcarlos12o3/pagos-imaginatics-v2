@@ -64,7 +64,7 @@
                     <div>
                         <p class="text-sm text-gray-500 mb-1">💰 Monto Pagado</p>
                         <p class="text-2xl font-bold text-gray-900">
-                            S/ <span x-text="Number(pagoSeleccionado?.monto_pagado || 0).toFixed(2)"></span>
+                            <span x-text="pagoSeleccionado?.simbolo_moneda || 'S/'"></span> <span x-text="Number(pagoSeleccionado?.monto_pagado || 0).toFixed(2)"></span>
                         </p>
                     </div>
 

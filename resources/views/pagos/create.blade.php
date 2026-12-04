@@ -130,18 +130,34 @@
             </div>
         @endif
 
-        <!-- Monto Pagado -->
+        <!-- Monto Pagado y Moneda -->
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Monto Pagado *</label>
-            <input type="number" step="0.01" name="monto_pagado" value="{{ old('monto_pagado') }}"
-                   x-model="montoPagado"
-                   required min="0.01"
-                   class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+            <div class="flex gap-2">
+                <!-- Con servicios seleccionados la moneda es la del servicio; sin servicios se elige -->
+                <select name="moneda" x-model="monedaManual"
+                        x-show="serviciosSeleccionados.length === 0"
+                        :disabled="serviciosSeleccionados.length > 0"
+                        class="w-28 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                    <option value="PEN">S/ (PEN)</option>
+                    <option value="USD">US$ (USD)</option>
+                </select>
+                <span x-show="serviciosSeleccionados.length > 0"
+                      class="inline-flex items-center w-28 justify-center rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-700"
+                      x-text="simbolo(monedaPago())"></span>
+                <input type="number" step="0.01" name="monto_pagado" value="{{ old('monto_pagado') }}"
+                       x-model="montoPagado"
+                       required min="0.01"
+                       class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+            </div>
             @error('monto_pagado')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
             @enderror
+            @error('moneda')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
             <p class="mt-1 text-sm text-gray-500" x-show="montoSugerido > 0">
-                Saldo pendiente de lo seleccionado: <span x-text="moneda + ' ' + montoSugerido.toFixed(2)" class="font-medium"></span>
+                Saldo pendiente de lo seleccionado: <span x-text="simbolo(monedaPago()) + ' ' + montoSugerido.toFixed(2)" class="font-medium"></span>
             </p>
         </div>
 
@@ -259,8 +275,17 @@ function pagoForm() {
         banco: '{{ old("banco") }}',
         montoPagado: {{ (float) old('monto_pagado', 0) }},
         montoSugerido: 0,
-        moneda: 'S/',
+        monedaManual: @json(old('moneda', 'PEN')),
         enviando: false,
+
+        simbolo(moneda) {
+            return moneda === 'USD' ? 'US$' : 'S/';
+        },
+
+        monedaPago() {
+            const seleccionado = servicios.find(s => this.serviciosSeleccionados.includes(s.id));
+            return seleccionado ? seleccionado.moneda : this.monedaManual;
+        },
 
         init() {
             this.calcularTotal();
@@ -280,7 +305,6 @@ function pagoForm() {
         calcularTotal() {
             const seleccionados = servicios.filter(s => this.serviciosSeleccionados.includes(s.id));
             this.montoSugerido = seleccionados.reduce((t, s) => t + s.saldo, 0);
-            this.moneda = seleccionados.length && seleccionados[0].moneda === 'USD' ? 'USD' : 'S/';
 
             // Actualizar monto pagado si está vacío
             if (!this.montoPagado || this.montoPagado == 0) {

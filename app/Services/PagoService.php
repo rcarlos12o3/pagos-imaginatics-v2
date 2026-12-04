@@ -39,9 +39,16 @@ class PagoService
 
             $this->validarAsignaciones($datos, $asignaciones, $servicios);
 
+            // La moneda del pago es la de los servicios a los que se aplica
+            // (validado: todos iguales). Sin servicios, la que se indicó en el formulario.
+            $moneda = $servicios->isNotEmpty()
+                ? $servicios->first()->moneda
+                : ($datos['moneda'] ?? 'PEN');
+
             $pago = HistorialPago::create([
                 'cliente_id' => $datos['cliente_id'],
                 'monto_pagado' => $datos['monto_pagado'],
+                'moneda' => $moneda,
                 'fecha_pago' => $datos['fecha_pago'],
                 'metodo_pago' => $datos['metodo_pago'],
                 'numero_operacion' => $datos['numero_operacion'] ?? null,
