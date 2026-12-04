@@ -6,7 +6,10 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Debounce;
+use App\Exports\PagosExport;
 use App\Models\HistorialPago;
+use Illuminate\Support\Str;
+use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
@@ -153,12 +156,26 @@ class PagosTable extends Component
 
     private function getPagos()
     {
-        $query = HistorialPago::with('cliente')
-            ->join('clientes', 'historial_pagos.cliente_id', '=', 'clientes.id');
+        return $this->consultaPagos()
+            ->with('cliente')
+            ->orderBy('historial_pagos.fecha_pago', 'desc')
+            ->orderBy('historial_pagos.id', 'desc')
+            ->paginate(15);
+    }
+
+    /**
+     * Pagos con los filtros de la pantalla. La usan la tabla y la exportación a Excel,
+     * así el archivo contiene exactamente lo que se ve filtrado.
+     */
+    private function consultaPagos()
+    {
+        $query = HistorialPago::query()
+            ->join('clientes', 'historial_pagos.cliente_id', '=', 'clientes.id')
+            ->select('historial_pagos.*');
 
         // Búsqueda instantánea
         if ($this->search) {
-            $query->where(function($q) {
+            $query->where(function ($q) {
                 $q->where('clientes.ruc', 'like', "%{$this->search}%")
                   ->orWhere('clientes.razon_social', 'like', "%{$this->search}%")
                   ->orWhere('clientes.nombre_comercial', 'like', "%{$this->search}%");
@@ -168,26 +185,32 @@ class PagosTable extends Component
         // Filtro por mes y año (sin mes: todo el año)
         $this->aplicarFiltroFecha($query, 'historial_pagos.fecha_pago');
 
-        // Filtro por moneda
         if ($this->moneda) {
             $query->where('historial_pagos.moneda', $this->moneda);
         }
 
-        // Filtro por método
         if ($this->metodo) {
             $query->where('historial_pagos.metodo_pago', $this->metodo);
         }
 
-        // Filtro por banco
         if ($this->banco) {
             $query->where('historial_pagos.banco', $this->banco);
         }
 
-        // Seleccionar columnas específicas para evitar conflictos
-        $query->select('historial_pagos.*');
+        return $query;
+    }
 
-        return $query->orderBy('historial_pagos.fecha_pago', 'desc')
-                     ->orderBy('historial_pagos.id', 'desc')
-                     ->paginate(15);
+    /** Descarga en Excel los pagos con los filtros actuales */
+    public function exportar()
+    {
+        $filtros = ['Periodo' => $this->etiquetaPeriodo()];
+        if ($this->moneda) $filtros['Moneda'] = $this->moneda === 'USD' ? 'Dólares' : 'Soles';
+        if ($this->metodo) $filtros['Método'] = ucfirst($this->metodo);
+        if ($this->banco) $filtros['Banco'] = $this->banco;
+        if ($this->search) $filtros['Búsqueda'] = $this->search;
+
+        $archivo = 'pagos-' . Str::slug($this->etiquetaPeriodo()) . '.xlsx';
+
+        return Excel::download(new PagosExport($this->consultaPagos(), $filtros), $archivo);
     }
 }
