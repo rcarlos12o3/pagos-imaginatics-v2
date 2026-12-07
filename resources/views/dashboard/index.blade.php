@@ -3,190 +3,179 @@
 @section('title', 'Dashboard')
 
 @section('content')
+@php
+    $dinero = fn ($i, $v) => $i['simbolo'] . ' ' . number_format((float) $v, 2);
+    $varias = $indicadores->count() > 1;
+    $grande = $varias ? 'text-xl' : 'text-2xl';
+    $primero = $indicadores->first();
+@endphp
 <div class="space-y-6">
-    <!-- Tarjetas de Métricas -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <!-- Total Clientes Activos -->
-        <div class="bg-white rounded-lg shadow-sm p-6 border-l-4 border-blue-500">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600">Clientes Activos</p>
-                    <p class="text-3xl font-bold text-gray-900 mt-2">{{ $totalClientes }}</p>
-                </div>
-                <div class="bg-blue-100 rounded-full p-3">
-                    <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
-                    </svg>
-                </div>
-            </div>
-        </div>
 
-        <!-- Clientes Por Vencer -->
-        <div class="bg-white rounded-lg shadow-sm p-6 border-l-4 border-yellow-500">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600">Por Vencer (30 días)</p>
-                    <p class="text-3xl font-bold text-gray-900 mt-2">{{ $clientesPorVencer }}</p>
-                </div>
-                <div class="bg-yellow-100 rounded-full p-3">
-                    <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                </div>
-            </div>
-        </div>
-
-        <!-- Envíos Hoy -->
-        <div class="bg-white rounded-lg shadow-sm p-6 border-l-4 border-green-500">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600">Envíos Hoy</p>
-                    <p class="text-3xl font-bold text-gray-900 mt-2">{{ $enviosHoy }}</p>
-                </div>
-                <div class="bg-green-100 rounded-full p-3">
-                    <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
-                    </svg>
-                </div>
-            </div>
-        </div>
-
-        <!-- Envíos del Mes -->
-        <div class="bg-white rounded-lg shadow-sm p-6 border-l-4 border-purple-500">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600">Envíos del Mes</p>
-                    <p class="text-3xl font-bold text-gray-900 mt-2">{{ $enviosMes }}</p>
-                </div>
-                <div class="bg-purple-100 rounded-full p-3">
-                    <svg class="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                    </svg>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- Clientes por Tipo de Servicio -->
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h2 class="text-lg font-semibold text-gray-900 mb-4">Clientes por Tipo de Servicio</h2>
-            <div class="space-y-3">
-                @foreach($clientesPorServicio as $servicio)
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-3 h-3 rounded-full
-                                @if($servicio->tipo_servicio == 'mensual') bg-blue-500
-                                @elseif($servicio->tipo_servicio == 'trimestral') bg-green-500
-                                @elseif($servicio->tipo_servicio == 'semestral') bg-yellow-500
-                                @else bg-purple-500
-                                @endif">
-                            </div>
-                            <span class="text-sm font-medium text-gray-700 capitalize">
-                                {{ $servicio->tipo_servicio }}
-                            </span>
-                        </div>
-                        <div class="flex items-center space-x-3">
-                            <span class="text-sm font-bold text-gray-900">{{ $servicio->total }}</span>
-                            <div class="w-32 bg-gray-200 rounded-full h-2">
-                                <div class="
-                                    @if($servicio->tipo_servicio == 'mensual') bg-blue-500
-                                    @elseif($servicio->tipo_servicio == 'trimestral') bg-green-500
-                                    @elseif($servicio->tipo_servicio == 'semestral') bg-yellow-500
-                                    @else bg-purple-500
-                                    @endif
-                                    h-2 rounded-full"
-                                    style="width: {{ ($servicio->total / $totalClientes) * 100 }}%">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+    <!-- Indicadores (mismos cálculos que Reportes) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {{-- Cobrado en el mes --}}
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500 first-letter:uppercase">Cobrado en {{ $primero['resumen']['etiqueta_mes'] ?? now()->locale('es')->isoFormat('MMMM YYYY') }}</p>
+            @foreach($indicadores as $i)
+                <p class="mt-1 {{ $grande }} font-semibold text-gray-900 tabular-nums">{{ $dinero($i, $i['resumen']['cobrado_mes']) }}</p>
+            @endforeach
+            <div class="mt-1 text-xs text-gray-500 space-y-0.5">
+                @foreach($indicadores as $i)
+                    @php $v = $i['resumen']['variacion_mes']; @endphp
+                    <p>
+                        @if($v === null)
+                            Sin cobros el mes anterior para comparar{{ $varias ? ' (' . $i['simbolo'] . ')' : '' }}
+                        @else
+                            <span class="font-semibold" style="color: {{ $v >= 0 ? '#006c10' : '#b42324' }}">{{ $v >= 0 ? '▲ +' : '▼ ' }}{{ number_format($v, 1) }}%</span>
+                            vs. mismo avance del mes anterior ({{ $dinero($i, $i['resumen']['cobrado_mes_anterior']) }})
+                        @endif
+                    </p>
                 @endforeach
             </div>
         </div>
 
-        <!-- Últimos Clientes Registrados -->
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h2 class="text-lg font-semibold text-gray-900 mb-4">Últimos Clientes Registrados</h2>
-            <div class="space-y-3">
-                @forelse($ultimosClientes as $cliente)
-                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition">
-                        <div>
-                            <p class="text-sm font-medium text-gray-900">{{ $cliente->razon_social }}</p>
-                            <p class="text-xs text-gray-500">RUC: {{ $cliente->ruc }}</p>
-                        </div>
-                        <span class="text-xs text-gray-500">
-                            {{ $cliente->fecha_creacion->diffForHumans() }}
-                        </span>
-                    </div>
-                @empty
-                    <p class="text-sm text-gray-500 text-center py-4">No hay clientes registrados</p>
-                @endforelse
+        {{-- Vencimientos del mes --}}
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500 first-letter:uppercase">Por cobrar de lo que vence en {{ now()->locale('es')->isoFormat('MMMM') }}</p>
+            @foreach($indicadores as $i)
+                <p class="mt-1 {{ $grande }} font-semibold text-gray-900 tabular-nums">
+                    {{ $i['mes'] && !$i['mes']['sin_datos'] ? $dinero($i, $i['mes']['pendiente']) : '—' }}
+                </p>
+            @endforeach
+            <div class="mt-1 text-xs text-gray-500 space-y-0.5">
+                @foreach($indicadores as $i)
+                    @if($i['mes'] && !$i['mes']['sin_datos'])
+                        <p>
+                            @if($i['mes']['vencido'] > 0)
+                                <span class="font-semibold text-orange-700">{{ $dinero($i, $i['mes']['vencido']) }} ya vencido</span> ·
+                            @endif
+                            {{ $dinero($i, $i['mes']['por_vencer']) }} por vencer
+                        </p>
+                    @endif
+                @endforeach
             </div>
-            @if($ultimosClientes->count() > 0)
-                <a href="{{ route('clientes.index') }}" class="block mt-4 text-sm text-blue-600 hover:text-blue-800 text-center">
-                    Ver todos los clientes →
-                </a>
-            @endif
+        </div>
+
+        {{-- Cartera vencida --}}
+        <a href="{{ route('pagos-pendientes.index') }}" class="block bg-white rounded-lg shadow-sm p-5 hover:ring-1 hover:ring-blue-200 transition">
+            <p class="text-sm text-gray-500">Cartera vencida</p>
+            @foreach($indicadores as $i)
+                <p class="mt-1 {{ $grande }} font-semibold text-gray-900 tabular-nums">{{ $dinero($i, $i['cartera']['total']) }}</p>
+            @endforeach
+            <div class="mt-1 text-xs text-gray-500 space-y-0.5">
+                @foreach($indicadores as $i)
+                    <p>{{ $i['cartera']['servicios'] }} servicios de {{ $i['cartera']['clientes'] }} clientes{{ $varias ? ' (' . $i['simbolo'] . ')' : '' }}</p>
+                @endforeach
+                <p class="text-blue-700">Ver pagos pendientes →</p>
+            </div>
+        </a>
+
+        {{-- Ingreso recurrente --}}
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500">Ingreso recurrente mensual</p>
+            @foreach($indicadores as $i)
+                <p class="mt-1 {{ $grande }} font-semibold text-gray-900 tabular-nums">{{ $dinero($i, $i['recurrente']['mensual']) }}</p>
+            @endforeach
+            <p class="mt-1 text-xs text-gray-500">
+                {{ $indicadores->sum(fn ($i) => $i['recurrente']['servicios']) }} servicios activos de {{ $clientesActivos }} clientes activos
+            </p>
         </div>
     </div>
 
-    <!-- Próximos Vencimientos -->
-    @if($proximosVencimientos->count() > 0)
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h2 class="text-lg font-semibold text-gray-900 mb-4">Próximos Vencimientos (30 días)</h2>
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Cliente</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">RUC</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Servicio</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Vencimiento</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Estado</th>
-                        </tr>
-                    </thead>
-                    <tbody class="bg-white divide-y divide-gray-200">
-                        @foreach($proximosVencimientos as $cliente)
-                            <tr class="hover:bg-gray-50">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                    {{ $cliente->razon_social }}
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                    {{ $cliente->ruc }}
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                                        {{ ucfirst($cliente->tipo_servicio) }}
-                                    </span>
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                    {{ $cliente->fecha_vencimiento->format('d/m/Y') }}
-                                </td>
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    @php
-                                        $diasRestantes = now()->diffInDays($cliente->fecha_vencimiento, false);
-                                    @endphp
-                                    @if($diasRestantes <= 7)
-                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">
-                                            {{ $diasRestantes }} días
-                                        </span>
-                                    @elseif($diasRestantes <= 15)
-                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">
-                                            {{ $diasRestantes }} días
-                                        </span>
-                                    @else
-                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                                            {{ $diasRestantes }} días
-                                        </span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <!-- Para cobrar -->
+        <div class="xl:col-span-2 bg-white rounded-lg shadow-sm">
+            <div class="px-5 py-4 border-b border-gray-200 flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-semibold text-gray-900">Para cobrar</h2>
+                    <p class="text-xs text-gray-500">Vencidos en los últimos {{ $diasAtras }} días y los que vencen en los próximos {{ $diasAdelante }}.</p>
+                </div>
+                <a href="{{ route('pagos-pendientes.index') }}" class="text-sm text-blue-700 hover:text-blue-800">Ver todos los pendientes →</a>
             </div>
+
+            @if($paraCobrar->isEmpty())
+                <p class="px-5 py-8 text-sm text-gray-500 text-center">Nada por cobrar en estas fechas. 🎉</p>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-xs text-gray-500">
+                                <th class="px-5 py-2 font-medium">Cliente</th>
+                                <th class="px-3 py-2 font-medium">Servicio</th>
+                                <th class="px-3 py-2 font-medium">Vence</th>
+                                <th class="px-3 py-2 font-medium text-right">Por cobrar</th>
+                                <th class="px-3 py-2 font-medium">Estado</th>
+                                <th class="px-5 py-2"><span class="sr-only">Acción</span></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @foreach($paraCobrar as $s)
+                                <tr>
+                                    <td class="px-5 py-2.5">
+                                        <div class="font-medium text-gray-900">{{ $s->cliente->razon_social }}</div>
+                                        <div class="text-xs text-gray-500">{{ $s->cliente->ruc }}</div>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-gray-700">
+                                        <a href="{{ route('servicios.show', $s) }}" class="hover:text-blue-700">{{ $s->catalogoServicio->nombre ?? 'Servicio' }}</a>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-gray-700 whitespace-nowrap tabular-nums">{{ $s->fecha_vencimiento->format('d/m/Y') }}</td>
+                                    <td class="px-3 py-2.5 text-right font-semibold text-gray-900 whitespace-nowrap tabular-nums">
+                                        {{ \App\Models\HistorialPago::simbolo($s->moneda) }} {{ number_format($s->saldo, 2) }}
+                                        @if((float) $s->monto_abonado > 0)
+                                            <div class="text-xs font-normal text-gray-500">abonó {{ number_format($s->monto_abonado, 2) }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2.5 whitespace-nowrap">
+                                        @if($s->dias < 0)
+                                            <span class="inline-flex items-center gap-1 text-xs font-medium text-orange-700">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                Atrasado {{ -$s->dias }} {{ $s->dias === -1 ? 'día' : 'días' }}
+                                            </span>
+                                        @elseif($s->dias === 0)
+                                            <span class="text-xs font-medium text-gray-900">Vence hoy</span>
+                                        @else
+                                            <span class="text-xs text-gray-600">Vence en {{ $s->dias }} {{ $s->dias === 1 ? 'día' : 'días' }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-2.5 text-right whitespace-nowrap">
+                                        <a href="{{ route('pagos.create', ['cliente_id' => $s->cliente_id, 'servicio_id' => $s->id]) }}"
+                                           class="text-xs font-medium text-blue-700 hover:text-blue-800">Registrar pago</a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </div>
-    @endif
+
+        <div class="space-y-6">
+            <!-- Últimos pagos -->
+            <div class="bg-white rounded-lg shadow-sm">
+                <div class="px-5 py-4 border-b border-gray-200 flex items-baseline justify-between gap-2">
+                    <h2 class="text-base font-semibold text-gray-900">Últimos pagos</h2>
+                    <a href="{{ route('pagos.index') }}" class="text-sm text-blue-700 hover:text-blue-800">Ver todos →</a>
+                </div>
+                @forelse($ultimosPagos as $p)
+                    <div class="px-5 py-2.5 flex items-center justify-between gap-3 border-b border-gray-100 last:border-0">
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-gray-900 truncate">{{ $p->cliente->razon_social ?? '—' }}</p>
+                            <p class="text-xs text-gray-500">{{ $p->fecha_pago->format('d/m/Y') }} · {{ ucfirst($p->metodo_pago) }}{{ $p->banco ? ' · ' . $p->banco : '' }}</p>
+                        </div>
+                        <p class="text-sm font-semibold text-gray-900 whitespace-nowrap tabular-nums">{{ $p->simbolo_moneda }} {{ number_format($p->monto_pagado, 2) }}</p>
+                    </div>
+                @empty
+                    <p class="px-5 py-6 text-sm text-gray-500">Aún no hay pagos registrados.</p>
+                @endforelse
+            </div>
+
+            <!-- Órdenes de pago por WhatsApp -->
+            <a href="{{ route('envios.index') }}" class="block bg-white rounded-lg shadow-sm p-5 hover:ring-1 hover:ring-blue-200 transition">
+                <p class="text-sm text-gray-500">Órdenes de pago enviadas por WhatsApp</p>
+                <p class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ $enviosHoy }} <span class="text-sm font-normal text-gray-500">hoy</span></p>
+                <p class="mt-1 text-xs text-gray-500">{{ $enviosMes }} este mes · <span class="text-blue-700">Enviar órdenes →</span></p>
+            </a>
+        </div>
+    </div>
 </div>
 @endsection
