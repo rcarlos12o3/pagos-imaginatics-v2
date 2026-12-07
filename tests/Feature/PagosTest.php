@@ -107,6 +107,48 @@ class PagosTest extends TestCase
         $this->assertDatabaseHas('servicios_contratados', ['periodo_facturacion' => 'trienal', 'cliente_id' => $this->clienteId]);
     }
 
+    public function test_indicadores_de_gestion_de_pagos_siguen_los_filtros(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-20 10:00'));
+
+        $pago = fn (int $cliente, string $monto, string $fecha, array $extra = []) => \App\Models\HistorialPago::create(array_merge([
+            'cliente_id' => $cliente, 'monto_pagado' => $monto, 'moneda' => 'PEN', 'fecha_pago' => $fecha,
+            'metodo_pago' => 'yape', 'registrado_por' => 'test',
+        ], $extra));
+
+        $pago($this->clienteId, '100.00', '2026-12-05');
+        $pago($this->otroClienteId, '300.00', '2026-12-10', ['metodo_pago' => 'transferencia']);
+        $pago($this->clienteId, '50.00', '2026-12-11', ['estado' => HistorialPago::ESTADO_ANULADO]);
+        $pago($this->clienteId, '40.00', '2026-12-12', ['moneda' => 'USD']);
+        $pago($this->clienteId, '200.00', '2026-11-10'); // mismo avance de noviembre (hasta el 20)
+        $pago($this->clienteId, '999.00', '2026-11-25'); // después del 20: no entra en la comparación
+
+        $c = \Livewire\Livewire::test(\App\Livewire\PagosTable::class);
+        $s = $c->instance()->estadisticas();
+
+        $this->assertSame(400.0, (float) $s['por_moneda']['PEN']->total_recaudado);
+        $this->assertSame(40.0, (float) $s['por_moneda']['USD']->total_recaudado);
+        $this->assertSame(3, $s['cantidad_pagos']);
+        $this->assertSame(2, $s['clientes']);
+        $this->assertSame(1, $s['anulados']);
+        $this->assertSame(100.0, $s['variacion']['PEN']); // 400 vs 200
+        $this->assertNull($s['variacion']['USD']);         // sin dólares el mes anterior
+        $this->assertSame('300.00', $s['mayores']['PEN']->monto_pagado);
+        $this->assertSame('Cliente B', $s['mayores']['PEN']->cliente_nombre);
+        $c->assertSee('Cobrado en diciembre 2026')->assertSee('mismo avance de noviembre 2026');
+
+        // Con búsqueda o método, los indicadores cuadran con la tabla
+        $c->set('search', 'Cliente A');
+        $s = $c->instance()->estadisticas();
+        $this->assertSame(100.0, (float) $s['por_moneda']['PEN']->total_recaudado);
+        $this->assertSame(1, $s['clientes']);
+
+        $c->set('search', '')->set('metodo', 'transferencia');
+        $s = $c->instance()->estadisticas();
+        $this->assertSame(300.0, (float) $s['por_moneda']['PEN']->total_recaudado);
+        $this->assertArrayNotHasKey('USD', $s['por_moneda']->all());
+    }
+
     public function test_reparto_que_no_suma_el_monto_pagado_se_rechaza(): void
     {
         $a = $this->servicio();

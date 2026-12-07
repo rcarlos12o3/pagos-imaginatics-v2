@@ -1,64 +1,84 @@
 <div>
-    <!-- Estadísticas del periodo filtrado (pagos vigentes, separadas por moneda) -->
+    <!-- Indicadores de los pagos de la tabla (mismos filtros; vigentes; separados por moneda) -->
     @php
         $stats = $this->estadisticas;
-        $monedasConPagos = collect(['PEN', 'USD'])->filter(fn ($m) => isset($stats['por_moneda'][$m]));
-        if ($monedasConPagos->isEmpty()) {
-            $monedasConPagos = collect([$moneda ?: 'PEN']);
-        }
-        $valor = fn ($m, $campo) => (float) ($stats['por_moneda'][$m]->{$campo} ?? 0);
-        $tarjetas = [
-            ['clave' => 'total_recaudado', 'titulo' => 'Total Recaudado', 'pie' => $stats['periodo'], 'color' => 'text-green-500',
-             'icono' => 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
-            ['clave' => 'pago_promedio', 'titulo' => 'Pago Promedio', 'pie' => 'por transacción', 'color' => 'text-purple-500',
-             'icono' => 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z'],
-            ['clave' => 'mayor_pago', 'titulo' => 'Mayor Pago', 'pie' => 'máximo registrado', 'color' => 'text-yellow-500',
-             'icono' => 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6'],
-        ];
+        $monedas = collect(['PEN', 'USD'])->filter(fn ($m) => isset($stats['por_moneda'][$m]));
+        $sim = fn ($m) => \App\Models\HistorialPago::simbolo($m);
+        $dinero = fn ($m, $v) => $sim($m) . ' ' . number_format((float) $v, 2);
+        $varias = $monedas->count() > 1;
     @endphp
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 min-h-[140px]">
-        @foreach($tarjetas as $i => $t)
-            @if($i === 1)
-                <!-- Cantidad de Pagos -->
-                <div class="bg-white overflow-hidden shadow-sm rounded-lg" wire:key="stat-cantidad-pagos">
-                    <div class="p-6">
-                        <div class="flex items-center">
-                            <div class="flex-shrink-0">
-                                <svg class="h-8 w-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
-                                </svg>
-                            </div>
-                            <div class="ml-4 flex-1">
-                                <p class="text-sm font-medium text-gray-500 truncate">Cantidad de Pagos</p>
-                                <p class="text-2xl font-semibold text-gray-900 transition-all duration-300">{{ $stats['cantidad_pagos'] }}</p>
-                                <p class="text-xs text-gray-400 mt-1">transacciones (sin anulados)</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            @endif
-
-            <div class="bg-white overflow-hidden shadow-sm rounded-lg" wire:key="stat-{{ $t['clave'] }}">
-                <div class="p-6">
-                    <div class="flex items-center">
-                        <div class="flex-shrink-0">
-                            <svg class="h-8 w-8 {{ $t['color'] }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $t['icono'] }}"/>
-                            </svg>
-                        </div>
-                        <div class="ml-4 flex-1 min-w-0">
-                            <p class="text-sm font-medium text-gray-500 truncate">{{ $t['titulo'] }}</p>
-                            @foreach($monedasConPagos as $m)
-                                <p class="{{ $monedasConPagos->count() > 1 ? 'text-lg' : 'text-2xl' }} font-semibold text-gray-900 transition-all duration-300 whitespace-nowrap">
-                                    {{ \App\Models\HistorialPago::simbolo($m) }} {{ number_format($valor($m, $t['clave']), 2) }}
-                                </p>
-                            @endforeach
-                            <p class="text-xs text-gray-400 mt-1 first-letter:uppercase">{{ $t['pie'] }}</p>
-                        </div>
-                    </div>
-                </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {{-- Cobrado --}}
+        <div class="bg-white rounded-lg shadow-sm p-5" wire:key="stat-cobrado">
+            <p class="text-sm text-gray-500 first-letter:uppercase">Cobrado en {{ $stats['periodo'] }}</p>
+            @forelse($monedas as $m)
+                <p class="mt-1 {{ $varias ? 'text-xl' : 'text-2xl' }} font-semibold text-gray-900 tabular-nums">{{ $dinero($m, $stats['por_moneda'][$m]->total_recaudado) }}</p>
+            @empty
+                <p class="mt-1 text-2xl font-semibold text-gray-900">—</p>
+            @endforelse
+            <div class="mt-1 text-xs text-gray-500 space-y-0.5">
+                @if($stats['etiqueta_anterior'])
+                    @foreach($monedas as $m)
+                        @php
+                            $v = $stats['variacion'][$m] ?? null;
+                            $antes = (float) ($stats['anterior'][$m]->total_recaudado ?? 0);
+                        @endphp
+                        <p>
+                            @if($v === null)
+                                Sin cobros en {{ $stats['etiqueta_anterior'] }} para comparar{{ $varias ? ' (' . $sim($m) . ')' : '' }}
+                            @else
+                                <span class="font-semibold" style="color: {{ $v >= 0 ? '#006c10' : '#b42324' }}">{{ $v >= 0 ? '▲ +' : '▼ ' }}{{ number_format($v, 1) }}%</span>
+                                vs. {{ $stats['etiqueta_anterior'] }} ({{ $dinero($m, $antes) }})
+                            @endif
+                        </p>
+                    @endforeach
+                    @if($monedas->isEmpty())
+                        <p>No hay pagos con estos filtros.</p>
+                    @endif
+                @else
+                    <p>Todo el historial</p>
+                @endif
             </div>
-        @endforeach
+        </div>
+
+        {{-- Pagos registrados --}}
+        <div class="bg-white rounded-lg shadow-sm p-5" wire:key="stat-cantidad">
+            <p class="text-sm text-gray-500">Pagos registrados</p>
+            <p class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ $stats['cantidad_pagos'] }}</p>
+            <p class="mt-1 text-xs text-gray-500">
+                de {{ $stats['clientes'] }} {{ $stats['clientes'] === 1 ? 'cliente' : 'clientes' }}
+                @if($stats['anulados'] > 0)
+                    · {{ $stats['anulados'] }} {{ $stats['anulados'] === 1 ? 'anulado' : 'anulados' }} (no se cuentan)
+                @endif
+            </p>
+        </div>
+
+        {{-- Pago promedio --}}
+        <div class="bg-white rounded-lg shadow-sm p-5" wire:key="stat-promedio">
+            <p class="text-sm text-gray-500">Pago promedio</p>
+            @forelse($monedas as $m)
+                <p class="mt-1 {{ $varias ? 'text-xl' : 'text-2xl' }} font-semibold text-gray-900 tabular-nums">{{ $dinero($m, $stats['por_moneda'][$m]->pago_promedio) }}</p>
+            @empty
+                <p class="mt-1 text-2xl font-semibold text-gray-900">—</p>
+            @endforelse
+            <p class="mt-1 text-xs text-gray-500">cobrado ÷ cantidad de pagos</p>
+        </div>
+
+        {{-- Mayor pago --}}
+        <div class="bg-white rounded-lg shadow-sm p-5" wire:key="stat-mayor">
+            <p class="text-sm text-gray-500">Mayor pago</p>
+            @forelse($monedas as $m)
+                @php $mayor = $stats['mayores'][$m] ?? null; @endphp
+                <p class="mt-1 {{ $varias ? 'text-xl' : 'text-2xl' }} font-semibold text-gray-900 tabular-nums">{{ $dinero($m, $mayor?->monto_pagado) }}</p>
+                @if($mayor)
+                    <p class="text-xs text-gray-500 truncate" title="{{ $mayor->cliente_nombre }}">
+                        {{ $mayor->cliente_nombre }} · {{ $mayor->fecha_pago->format('d/m/Y') }}
+                    </p>
+                @endif
+            @empty
+                <p class="mt-1 text-2xl font-semibold text-gray-900">—</p>
+            @endforelse
+        </div>
     </div>
 
     <!-- Indicador de carga sutil en la esquina -->

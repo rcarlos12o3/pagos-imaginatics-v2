@@ -76,36 +76,101 @@ class PagosTable extends Component
     }
 
     /**
-     * Estadísticas del periodo filtrado (mes/año), solo pagos vigentes y separadas por moneda:
-     * nunca se suman soles con dólares.
+     * Indicadores de los pagos que se ven en la tabla: mismos filtros (periodo, búsqueda, moneda,
+     * método, banco), solo pagos vigentes y separados por moneda (nunca se suman soles con dólares).
+     * Se comparan con el periodo anterior equivalente (si es el mes en curso, hasta el mismo día).
      */
     #[Computed]
     public function estadisticas(): array
     {
-        $query = HistorialPago::vigentes();
-        $this->aplicarFiltroFecha($query, 'fecha_pago');
+        $porMoneda = $this->agregadosPorMoneda($this->consultaPagos()->vigentes());
 
-        if ($this->moneda) {
-            $query->where('moneda', $this->moneda);
+        // Mayor pago de cada moneda, con cliente y fecha
+        $mayores = [];
+        foreach ($porMoneda->keys() as $m) {
+            $mayores[$m] = $this->consultaPagos()->vigentes()
+                ->where('historial_pagos.moneda', $m)
+                ->reorder('historial_pagos.monto_pagado', 'desc')
+                ->addSelect('clientes.razon_social as cliente_nombre')
+                ->first();
         }
 
-        $porMoneda = $query
-            ->selectRaw('
-                moneda,
-                COALESCE(SUM(monto_pagado), 0) as total_recaudado,
-                COUNT(*) as cantidad_pagos,
-                COALESCE(AVG(monto_pagado), 0) as pago_promedio,
-                COALESCE(MAX(monto_pagado), 0) as mayor_pago
-            ')
-            ->groupBy('moneda')
-            ->get()
-            ->keyBy('moneda');
+        $anterior = $this->periodoAnterior();
+        $porMonedaAnterior = $anterior
+            ? $this->agregadosPorMoneda($this->consultaPagos($anterior['rango'])->vigentes())
+            : collect();
+
+        $variacion = [];
+        foreach ($porMoneda as $m => $fila) {
+            $antes = (float) ($porMonedaAnterior[$m]->total_recaudado ?? 0);
+            $variacion[$m] = $antes > 0 ? round(((float) $fila->total_recaudado - $antes) / $antes * 100, 1) : null;
+        }
 
         return [
             'por_moneda' => $porMoneda,
+            'anterior' => $porMonedaAnterior,
+            'variacion' => $variacion,
+            'etiqueta_anterior' => $anterior['etiqueta'] ?? null,
+            'mayores' => $mayores,
             'cantidad_pagos' => (int) $porMoneda->sum('cantidad_pagos'),
+            'clientes' => (int) $this->consultaPagos()->vigentes()->distinct()->count('historial_pagos.cliente_id'),
+            'anulados' => (int) $this->consultaPagos()->where('historial_pagos.estado', HistorialPago::ESTADO_ANULADO)->count(),
             'periodo' => $this->etiquetaPeriodo(),
         ];
+    }
+
+    private function agregadosPorMoneda($query)
+    {
+        // select() reemplaza el "historial_pagos.*" de la consulta base (MySQL no lo admite con GROUP BY)
+        return $query
+            ->reorder()
+            ->select(DB::raw('
+                historial_pagos.moneda as moneda,
+                COALESCE(SUM(historial_pagos.monto_pagado), 0) as total_recaudado,
+                COUNT(*) as cantidad_pagos,
+                COALESCE(AVG(historial_pagos.monto_pagado), 0) as pago_promedio
+            '))
+            ->groupBy('historial_pagos.moneda')
+            ->get()
+            ->keyBy('moneda');
+    }
+
+    /**
+     * Periodo con el que se compara: el mes (o año) anterior. Si el periodo filtrado está en curso,
+     * el anterior se corta en el mismo día para comparar avances iguales.
+     *
+     * @return array{rango: array{0: string, 1: string}, etiqueta: string}|null
+     */
+    private function periodoAnterior(): ?array
+    {
+        if (!$this->anio) {
+            return null;
+        }
+
+        $hoy = now()->startOfDay();
+
+        if ($this->mes) {
+            $inicio = Carbon::create((int) $this->anio, (int) $this->mes, 1)->subMonthNoOverflow()->startOfMonth();
+            $fin = $inicio->copy()->endOfMonth();
+            $enCurso = (int) $this->anio === $hoy->year && (int) $this->mes === $hoy->month;
+            $etiqueta = $inicio->locale('es')->isoFormat('MMMM YYYY');
+
+            if ($enCurso) {
+                $fin = $inicio->copy()->day(min($hoy->day, $inicio->daysInMonth));
+                $etiqueta = 'mismo avance de ' . $etiqueta;
+            }
+        } else {
+            $inicio = Carbon::create((int) $this->anio - 1, 1, 1);
+            $fin = $inicio->copy()->endOfYear();
+            $etiqueta = (string) ($this->anio - 1);
+
+            if ((int) $this->anio === $hoy->year) {
+                $fin = $hoy->copy()->subYearNoOverflow();
+                $etiqueta = 'mismo periodo de ' . $etiqueta;
+            }
+        }
+
+        return ['rango' => [$inicio->format('Y-m-d'), $fin->format('Y-m-d')], 'etiqueta' => $etiqueta];
     }
 
     private function aplicarFiltroFecha($query, string $columna): void
@@ -167,7 +232,11 @@ class PagosTable extends Component
      * Pagos con los filtros de la pantalla. La usan la tabla y la exportación a Excel,
      * así el archivo contiene exactamente lo que se ve filtrado.
      */
-    private function consultaPagos()
+    /**
+     * Pagos con los filtros de la pantalla. Con $rango [desde, hasta] se usa ese rango de fechas
+     * en lugar del mes/año filtrado (para comparar con el periodo anterior).
+     */
+    private function consultaPagos(?array $rango = null)
     {
         $query = HistorialPago::query()
             ->join('clientes', 'historial_pagos.cliente_id', '=', 'clientes.id')
@@ -183,7 +252,11 @@ class PagosTable extends Component
         }
 
         // Filtro por mes y año (sin mes: todo el año)
-        $this->aplicarFiltroFecha($query, 'historial_pagos.fecha_pago');
+        if ($rango) {
+            $query->whereBetween('historial_pagos.fecha_pago', $rango);
+        } else {
+            $this->aplicarFiltroFecha($query, 'historial_pagos.fecha_pago');
+        }
 
         if ($this->moneda) {
             $query->where('historial_pagos.moneda', $this->moneda);
