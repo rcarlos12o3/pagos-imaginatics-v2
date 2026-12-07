@@ -11,6 +11,9 @@ window.mensajePasskey = (e) => {
         case 'PasskeyExistsError': return 'Este dispositivo ya está activado.';
         case 'NotSupportedError': return 'Este navegador no permite Face ID ni huella.';
         case 'InvalidDomainError': return 'Face ID solo funciona entrando por el dominio con https.';
+        case 'UnexpectedResponseError':
+            if (e.redirected && /\/(login|confirmar-clave)/.test(e.url)) return 'La sesión venció. Recarga la página e inicia sesión de nuevo.';
+            return 'Respuesta inesperada del servidor. Recarga la página e inténtalo de nuevo.';
         case 'ServerError':
             if (e.status === 423) return 'Por seguridad, confirma tu contraseña de nuevo (recarga la página).';
             if (e.status === 429) return 'Demasiados intentos. Espera un minuto.';

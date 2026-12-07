@@ -18,8 +18,11 @@ Route::get('/', function () {
     return redirect()->route('auth.login');
 });
 
-Route::get('/login', [AuthController::class, 'showLogin'])->name('auth.login');
-Route::post('/login', [AuthController::class, 'login']);
+// Con la sesión ya iniciada, el login lleva directo al dashboard
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('auth.login');
+    Route::post('/login', [AuthController::class, 'login']);
+});
 Route::post('/logout', [AuthController::class, 'logout'])->name('auth.logout');
 
 Route::middleware(['auth'])->group(function () {

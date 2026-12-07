@@ -44,11 +44,18 @@ class PasskeysTest extends TestCase
 
     public function test_el_login_muestra_la_opcion_y_entrega_las_opciones_de_la_llave(): void
     {
-        $this->get(route('auth.login'))->assertOk()->assertSee('Entrar con Face ID o huella');
+        $this->get(route('auth.login'))->assertOk()->assertSee('Entrar con Face ID o huella', false);
 
         $this->getJson(route('passkey.login-options'))
             ->assertOk()
             ->assertJsonPath('options.rpId', parse_url(config('app.url'), PHP_URL_HOST));
+    }
+
+    public function test_con_sesion_iniciada_el_login_lleva_al_dashboard(): void
+    {
+        $this->actingAs($this->usuario());
+
+        $this->get(route('auth.login'))->assertRedirect(route('dashboard'));
     }
 
     public function test_un_usuario_desactivado_o_bloqueado_no_entra_con_face_id(): void

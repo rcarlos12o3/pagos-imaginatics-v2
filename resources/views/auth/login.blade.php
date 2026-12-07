@@ -55,26 +55,25 @@
                         @enderror
                     </div>
 
-                    <button type="submit"
-                            class="w-full bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all">
-                        Iniciar Sesión
-                    </button>
-                </form>
+                    <div class="flex gap-2">
+                        <button type="submit"
+                                class="flex-1 bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all">
+                            Iniciar Sesión
+                        </button>
 
-                {{-- Face ID / huella: se muestra solo si el navegador lo permite --}}
-                <div id="passkey" class="hidden">
-                    <div class="my-6 flex items-center gap-3 text-xs text-gray-400">
-                        <span class="h-px flex-1 bg-gray-200"></span> o <span class="h-px flex-1 bg-gray-200"></span>
+                        {{-- Face ID / huella: aparece solo si el navegador lo permite --}}
+                        <button type="button" id="passkey-boton" hidden
+                                title="Entrar con Face ID o huella" aria-label="Entrar con Face ID o huella"
+                                class="shrink-0 w-12 flex items-center justify-center rounded-lg border border-gray-300 bg-white text-blue-600 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:animate-pulse">
+                            {{-- Ícono tipo Face ID: esquinas de escaneo y una cara --}}
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 8V6a3 3 0 013-3h2M16 3h2a3 3 0 013 3v2M21 16v2a3 3 0 01-3 3h-2M8 21H6a3 3 0 01-3-3v-2"/>
+                                <path d="M9 9v1.5M15 9v1.5M12 9v3.5h-1M9 15.5a4.5 4.5 0 006 0"/>
+                            </svg>
+                        </button>
                     </div>
-                    <button type="button" id="passkey-boton"
-                            class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-lg border border-gray-300 bg-white text-gray-800 font-semibold hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50">
-                        <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M7.864 4.243A7.5 7.5 0 0119.5 10.5c0 2.92-.556 5.709-1.568 8.268M5.742 6.364A7.465 7.465 0 004.5 10.5a7.464 7.464 0 01-1.15 3.993m1.989 3.559A11.209 11.209 0 008.25 10.5a3.75 3.75 0 117.5 0c0 .527-.021 1.049-.064 1.565M12 10.5a14.94 14.94 0 01-3.6 9.75m6.633-4.596a18.666 18.666 0 01-2.485 5.33"/>
-                        </svg>
-                        <span id="passkey-texto">Entrar con Face ID o huella</span>
-                    </button>
-                    <p id="passkey-error" class="mt-3 text-sm text-red-600 text-center" role="alert"></p>
-                </div>
+                    <p id="passkey-error" class="text-sm text-red-600 text-center empty:hidden" role="alert"></p>
+                </form>
 
             </div>
         </div>
@@ -84,24 +83,25 @@
         </div>
     </div>
     <script type="module">
-        const caja = document.getElementById('passkey');
         const boton = document.getElementById('passkey-boton');
-        const texto = document.getElementById('passkey-texto');
         const error = document.getElementById('passkey-error');
 
         if (window.Passkeys?.isSupported()) {
-            caja.classList.remove('hidden');
+            boton.hidden = false;
 
             boton.addEventListener('click', async () => {
                 boton.disabled = true;
                 error.textContent = '';
-                texto.textContent = 'Esperando a Face ID…';
                 try {
                     const r = await window.Passkeys.verify({ remember: true });
                     location.href = r?.redirect || '/dashboard';
                 } catch (e) {
+                    // La sesión ya estaba iniciada (p. ej. otra pestaña): el servidor manda al dashboard
+                    if (e?.name === 'UnexpectedResponseError' && e.redirected) {
+                        location.href = e.url;
+                        return;
+                    }
                     error.textContent = window.mensajePasskey(e);
-                    texto.textContent = 'Entrar con Face ID o huella';
                     boton.disabled = false;
                 }
             });
