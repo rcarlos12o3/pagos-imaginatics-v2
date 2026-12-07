@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2581c4">
+    <title>Sin conexión - Imaginatics</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+               font-family: 'Museo Sans Rounded', ui-rounded, system-ui, -apple-system, sans-serif; background: #f9fafb; color: #111827; padding: 1.5rem; box-sizing: border-box; }
+        .caja { max-width: 24rem; text-align: center; }
+        img { height: 56px; width: auto; }
+        h1 { font-size: 1.25rem; margin: 1rem 0 .5rem; }
+        p { color: #4b5563; font-size: .9rem; line-height: 1.5; margin: 0 0 1.25rem; }
+        button { background: #1a72b0; color: #fff; border: 0; border-radius: .5rem; padding: .6rem 1.2rem; font-size: .9rem; cursor: pointer; }
+        a { color: #1a72b0; }
+    </style>
+</head>
+<body>
+    <div class="caja">
+        <img src="/img/marca/isotipo.png" alt="Imaginatics">
+        <h1>Sin conexión</h1>
+        <p>Esta página no se abrió antes con internet, así que no hay una copia guardada.
+           Las páginas que ya visitaste sí se pueden consultar, por ejemplo el <a href="/dashboard">Dashboard</a>.</p>
+        <button onclick="location.reload()">Reintentar</button>
+    </div>
+    <script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>

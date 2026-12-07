@@ -26,12 +26,12 @@
     <!-- Tabs/Filters -->
     <div class="border-b border-gray-200">
         <div class="px-6 py-4">
-            <form method="GET" action="{{ route('clientes.index') }}" id="clientesFilterForm" class="flex gap-4">
+            <form method="GET" action="{{ route('clientes.index') }}" id="clientesFilterForm" class="flex flex-wrap gap-2 md:gap-4">
             <input type="text"
                    name="search"
                    value="{{ request('search') }}"
                    placeholder="Buscar por razón social, RUC o WhatsApp..."
-                   class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                   class="flex-1 min-w-0 basis-full sm:basis-auto rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                    @input="
                        clearTimeout(debounceTimer);
                        debounceTimer = setTimeout(() => {

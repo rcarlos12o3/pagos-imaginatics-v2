@@ -4,14 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Imaginatics</title>
+    @include('partials.pwa-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen flex items-center justify-center p-4">
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-md">
         <div class="bg-white rounded-2xl shadow-xl overflow-hidden">
-            <div class="bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-6">
-                <h1 class="text-2xl font-bold text-white text-center">Imaginatics Perú</h1>
-                <p class="text-blue-100 text-center mt-1">Sistema de Gestión</p>
+            {{-- Logo oficial sobre blanco, con su zona de protección (2x = dos veces el diámetro del punto) --}}
+            <div class="px-8 pt-10 pb-4 flex flex-col items-center border-b border-gray-100">
+                <h1 class="sr-only">Imaginatics Perú — Gestión de pagos</h1>
+                <img src="/img/marca/logo.png" alt="Imaginatics" class="w-44 h-auto">
+                <p class="mt-8 text-sm font-bold text-gray-500">Gestión de clientes y pagos</p>
             </div>
 
             <div class="p-8">
@@ -51,16 +54,11 @@
                     </div>
 
                     <button type="submit"
-                            class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold py-3 px-4 rounded-lg hover:from-blue-700 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all">
+                            class="w-full bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all">
                         Iniciar Sesión
                     </button>
                 </form>
 
-                <div class="mt-6 text-center">
-                    <p class="text-sm text-gray-600">
-                        Sistema de gestión de clientes y pagos
-                    </p>
-                </div>
             </div>
         </div>
 

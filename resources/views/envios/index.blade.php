@@ -246,7 +246,7 @@
         </div>
 
         <!-- Botones de acción -->
-        <div class="flex items-center gap-3 border-t pt-4" x-show="!cargando && debenEnviarse > 0">
+        <div class="flex flex-wrap items-center gap-3 border-t border-gray-200 pt-4" x-show="!cargando && debenEnviarse > 0">
             <button @click="seleccionarTodos()"
                     class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm">
                 ✓ Seleccionar todos

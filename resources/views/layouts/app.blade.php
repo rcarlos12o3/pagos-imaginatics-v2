@@ -4,34 +4,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.pwa-head')
     <title>@yield('title', 'Gestión de Clientes') - Imaginatics</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="bg-gray-50 antialiased" x-data="{ hovered: false, pinned: false }" x-bind:class="{ 'sidebar-pinned': pinned }">
+<body class="bg-gray-50 antialiased"
+      x-data="{ hovered: false, pinned: false, menuMovil: false, get abierto() { return this.hovered || this.pinned || this.menuMovil } }"
+      x-bind:class="{ 'sidebar-pinned': pinned }"
+      @keydown.escape.window="menuMovil = false">
     <div class="flex h-screen overflow-hidden">
         <!-- Sidebar -->
-        <aside :class="(hovered || pinned) ? 'w-64' : 'w-20'"
+        <!-- Fondo oscuro detrás del menú en celular -->
+        <div x-show="menuMovil" x-transition.opacity @click="menuMovil = false"
+             class="fixed inset-0 z-30 bg-gray-900/40 md:hidden" style="display: none;"></div>
+
+        <aside :class="[abierto ? 'w-64' : 'w-20', menuMovil ? 'translate-x-0' : '-translate-x-full md:translate-x-0']"
                @mouseenter="hovered = true"
                @mouseleave="hovered = false"
-               class="bg-white border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col">
+               class="fixed inset-y-0 left-0 z-40 md:static md:z-auto bg-white border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col">
 
             <!-- Logo & Toggle -->
             <div class="h-16 flex items-center justify-between px-4 border-b border-gray-200">
-                <div x-show="hovered || pinned"
+                <div x-show="abierto"
                      x-transition:enter="transition ease-out duration-200"
                      x-transition:enter-start="opacity-0"
                      x-transition:enter-end="opacity-100"
                      class="flex items-center gap-2">
-                    <div class="w-8 h-8 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center font-bold text-white text-sm">
-                        IM
-                    </div>
-                    <span class="font-semibold text-gray-900">Imaginatics</span>
+                    <img src="/img/marca/isotipo.png" alt="Imaginatics" class="h-9 w-auto">
+                    <span class="text-sm font-bold text-gray-700 leading-tight">Gestión<br>de pagos</span>
                 </div>
+                <button @click="menuMovil = false" class="md:hidden p-2 rounded-lg hover:bg-gray-100 text-gray-500" title="Cerrar menú">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
                 <button @click="pinned = !pinned"
                         :title="pinned ? 'Desfijar sidebar' : 'Fijar sidebar'"
-                        class="p-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-700"
-                        :class="!(hovered || pinned) && 'mx-auto'">
+                        class="hidden md:block p-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-700"
+                        :class="!abierto && 'mx-auto'">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                               :d="pinned ? 'M11 19l-7-7 7-7m8 14l-7-7 7-7' : 'M13 5l7 7-7 7M5 5l7 7-7 7'"/>
@@ -46,7 +57,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -58,7 +69,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -70,7 +81,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -82,7 +93,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -94,7 +105,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -106,7 +117,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -118,7 +129,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 21H6a2 2 0 01-2-2V5a2 2 0 012-2h7l5 5v3M8 9h3M8 13h4m6.5 8l-1.8-1.8m.8-2.7a3 3 0 11-6 0 3 3 0 016 0z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -130,7 +141,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -142,7 +153,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -154,7 +165,7 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    <span x-show="hovered || pinned"
+                    <span x-show="abierto"
                           x-transition:enter="transition ease-out duration-200 delay-75"
                           x-transition:enter-start="opacity-0"
                           x-transition:enter-end="opacity-100"
@@ -164,9 +175,9 @@
 
             <!-- User Menu -->
             <div class="border-t border-gray-200 p-4">
-                <div x-show="hovered || pinned" class="space-y-3">
+                <div x-show="abierto" class="space-y-3">
                     <div class="flex items-center gap-3">
-                        <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">
+                        <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white">
                             {{ substr(Auth::user()->nombre, 0, 2) }}
                         </div>
                         <div class="flex-1 min-w-0">
@@ -184,7 +195,7 @@
                         </button>
                     </form>
                 </div>
-                <div x-show="!(hovered || pinned)" class="flex justify-center">
+                <div x-show="!abierto" class="flex justify-center">
                     <form method="POST" action="{{ route('auth.logout') }}">
                         @csrf
                         <button type="submit" class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors">
@@ -200,11 +211,18 @@
         <!-- Main Content -->
         <div class="flex-1 flex flex-col overflow-hidden">
             <!-- Top Bar -->
-            <header class="h-16 bg-white border-b border-gray-200 px-6 flex items-center justify-between">
-                <h1 class="text-xl font-semibold text-gray-900">@yield('title', 'Dashboard')</h1>
-                <div class="flex items-center gap-4">
+            <header class="h-16 bg-white border-b border-gray-200 px-4 md:px-6 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button @click="menuMovil = true" class="md:hidden -ml-1 p-2 rounded-lg text-gray-600 hover:bg-gray-100" title="Abrir menú" aria-label="Abrir menú">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                    </button>
+                    <h1 class="text-lg md:text-xl font-semibold text-gray-900 truncate">@yield('title', 'Dashboard')</h1>
+                </div>
+                <div class="flex items-center gap-2 md:gap-4 shrink-0">
                     @yield('actions')
-                    <span class="text-sm text-gray-500">{{ now()->format('d M Y') }}</span>
+                    <span class="hidden lg:inline text-sm text-gray-500">{{ now()->format('d M Y') }}</span>
 
                     <!-- Indicador de estado WhatsApp -->
                     <div x-data="{
@@ -214,6 +232,8 @@
                                 setInterval(() => this.verificar(), 60000);
                             },
                             async verificar() {
+                                // Sin conexión no se puede saber el estado de WhatsApp: no se muestra nada
+                                if (!navigator.onLine || window.copiaGuardada) { this.wa = null; return; }
                                 try {
                                     const r = await fetch('/api/whatsapp/estado');
                                     this.wa = await r.json();
@@ -228,14 +248,14 @@
                               title="WhatsApp conectado"
                               class="flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
                             <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-                            WhatsApp
+                            <span class="hidden sm:inline">WhatsApp</span>
                         </span>
                         <!-- Desconectado -->
                         <span x-show="wa && !wa.conectado"
                               :title="'WhatsApp desconectado (estado: ' + (wa ? wa.estado : '') + ')'"
                               class="flex items-center gap-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-full cursor-default">
                             <span class="w-2 h-2 rounded-full bg-red-500"></span>
-                            WhatsApp desconectado
+                            <span class="hidden sm:inline">WhatsApp desconectado</span>
                         </span>
                     </div>
                 </div>
@@ -250,6 +270,7 @@
                         setInterval(() => this.verificar(), 60000);
                     },
                     async verificar() {
+                        if (!navigator.onLine || window.copiaGuardada) { this.wa = null; return; }
                         try {
                             const r = await fetch('/api/whatsapp/estado');
                             const data = await r.json();
@@ -265,7 +286,7 @@
                  x-transition:enter="transition ease-out duration-300"
                  x-transition:enter-start="opacity-0 -translate-y-2"
                  x-transition:enter-end="opacity-100 translate-y-0"
-                 class="bg-red-600 text-white px-6 py-2.5 flex items-center justify-between text-sm">
+                 class="bg-red-600 text-white px-4 md:px-6 py-2.5 flex items-center justify-between text-sm">
                 <div class="flex items-center gap-2">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
@@ -282,8 +303,29 @@
                 </button>
             </div>
 
+            <!-- Sin conexión: se está viendo la copia guardada de la página -->
+            <div x-data="{ enLinea: navigator.onLine && !window.copiaGuardada, intento: false }"
+                 @online.window="if (!window.copiaGuardada) { enLinea = true; intento = false }"
+                 @offline.window="enLinea = false"
+                 @envio-sin-conexion.window="intento = true"
+                 x-show="!enLinea" style="display: none;"
+                 role="status"
+                 class="px-4 md:px-6 py-2.5 text-sm border-b"
+                 :class="intento ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-900'">
+                <div class="flex items-start gap-2">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3l18 18M8.111 8.111A9.959 9.959 0 003.05 10.5M12 12a6 6 0 00-4.243 1.757M16.24 13.757a6 6 0 00-1.47-1.07M20.95 10.5A9.96 9.96 0 0012.5 7.01M12 18h.01"/>
+                    </svg>
+                    <p>
+                        <strong>Sin conexión.</strong>
+                        Estás viendo la copia guardada del {{ now()->format('d/m/Y H:i') }}; los datos pueden no estar al día.
+                        <span x-show="intento" class="font-medium">No se puede guardar nada hasta que vuelva internet.</span>
+                    </p>
+                </div>
+            </div>
+
             <!-- Page Content -->
-            <main class="flex-1 overflow-y-auto bg-gray-50 p-6">
+            <main class="flex-1 overflow-y-auto bg-gray-50 p-4 md:p-6">
                 @if (session('success'))
                     <div x-data="{ show: true }"
                          x-show="show"

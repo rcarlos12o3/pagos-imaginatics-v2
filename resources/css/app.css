@@ -6,8 +6,33 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    /*
+     * Identidad Imaginatics (Manual de identidad corporativa):
+     * tipografía Museo Sans Rounded (500 texto, 700 títulos); en equipos sin ella, la redondeada del sistema.
+     */
+    --font-sans: 'Museo Sans Rounded', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Colores corporativos tal cual el manual */
+    --color-marca: #2581c4;   /* tecnología, confianza y estabilidad */
+    --color-acento: #f39325;  /* imaginación, creatividad, éxito y energía */
+
+    /*
+     * La escala "blue" de toda la app se basa en el azul corporativo (mismo tono, 245.5°).
+     * blue-500 es exactamente #2581c4; blue-600 (botones y enlaces) es un poco más oscuro para que
+     * el texto blanco tenga contraste suficiente (5.2:1; sobre #2581c4 sería 4.2:1).
+     */
+    --color-blue-50: oklch(0.970 0.014 245.51);
+    --color-blue-100: oklch(0.932 0.032 245.51);
+    --color-blue-200: oklch(0.882 0.060 245.51);
+    --color-blue-300: oklch(0.809 0.095 245.51);
+    --color-blue-400: oklch(0.710 0.125 245.51);
+    --color-blue-500: #2581c4;
+    --color-blue-600: oklch(0.535 0.125 245.51);
+    --color-blue-700: oklch(0.475 0.110 245.51);
+    --color-blue-800: oklch(0.410 0.092 245.51);
+    --color-blue-900: oklch(0.355 0.075 245.51);
+    --color-blue-950: oklch(0.270 0.055 245.51);
 }
 
 /*

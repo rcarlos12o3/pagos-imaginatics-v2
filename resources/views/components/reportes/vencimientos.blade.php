@@ -153,7 +153,8 @@
 
     <details class="mt-2">
         <summary class="text-xs viz-ink-2 cursor-pointer select-none">Ver tabla</summary>
-        <table class="mt-2 w-full text-xs">
+        <div class="mt-2 overflow-x-auto">
+        <table class="w-full text-xs whitespace-nowrap">
             <thead>
                 <tr class="viz-ink-2 text-left">
                     <th class="py-1 font-medium">Mes de vencimiento</th>
@@ -183,5 +184,6 @@
                 @endforeach
             </tbody>
         </table>
+        </div>
     </details>
 </figure>

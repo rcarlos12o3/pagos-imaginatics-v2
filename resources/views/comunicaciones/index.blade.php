@@ -19,12 +19,12 @@
 
     <!-- Filtros y Selección -->
     <div class="border-b border-gray-200 px-6 py-4 bg-gray-50">
-        <div class="flex items-center gap-4 mb-4">
+        <div class="flex flex-wrap items-center gap-2 md:gap-4 mb-4">
             <input type="text"
                    x-model="busqueda"
                    @input="filtrarClientes()"
                    placeholder="Buscar por razón social, RUC o WhatsApp..."
-                   class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                   class="flex-1 min-w-0 basis-full sm:basis-auto rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
 
             <button @click="toggleSeleccionTodos()"
                     class="px-4 py-2 bg-gray-800 text-white rounded-md hover:bg-gray-700 whitespace-nowrap">
