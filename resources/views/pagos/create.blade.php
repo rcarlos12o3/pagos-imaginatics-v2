@@ -279,11 +279,14 @@ function pagoForm() {
 
         calcularTotal() {
             const seleccionados = servicios.filter(s => this.serviciosSeleccionados.includes(s.id));
-            this.montoSugerido = seleccionados.reduce((t, s) => t + s.saldo, 0);
+            const anterior = this.montoSugerido;
+            this.montoSugerido = Math.round(seleccionados.reduce((t, s) => t + s.saldo, 0) * 100) / 100;
 
-            // Actualizar monto pagado si está vacío
-            if (!this.montoPagado || this.montoPagado == 0) {
-                this.montoPagado = Math.round(this.montoSugerido * 100) / 100;
+            // El monto pagado sigue al saldo de lo seleccionado mientras no se haya escrito otro a mano
+            // (vacío, o igual al saldo sugerido anterior). Si se escribió otro monto, se respeta.
+            const actual = Math.round((parseFloat(this.montoPagado) || 0) * 100);
+            if (actual === 0 || actual === Math.round(anterior * 100)) {
+                this.montoPagado = this.montoSugerido;
             }
         },
 
