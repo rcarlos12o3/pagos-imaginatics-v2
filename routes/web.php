@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\ComunicacionController;
@@ -22,6 +23,11 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('auth.logout');
 
 Route::middleware(['auth'])->group(function () {
+    // Face ID / huella (passkeys)
+    Route::get('/confirmar-clave', [SeguridadController::class, 'confirmar'])->name('password.confirm');
+    Route::post('/confirmar-clave', [SeguridadController::class, 'confirmarClave'])->middleware('throttle:6,1');
+    Route::get('/seguridad', [SeguridadController::class, 'index'])->middleware('password.confirm')->name('seguridad.index');
+
     Route::get('/primera-vez', [AuthController::class, 'showPrimeraVez'])->name('auth.primera-vez');
     Route::post('/primera-vez', [AuthController::class, 'primeraVez'])->name('auth.primera-vez.submit');
 
