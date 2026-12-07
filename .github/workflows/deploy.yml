@@ -108,6 +108,7 @@ jobs:
           npm ci
 
           echo "🎨 Building assets..."
+          rm -f public/hot  # si quedó de un "npm run dev", Laravel cargaría los estilos del servidor de desarrollo
           npm run build
 
           echo "🗄️ Running migrations..."

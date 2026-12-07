@@ -12,6 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/login');
+
+        // Detrás de un proxy (Nginx/Cloudflare con el dominio): confiar en X-Forwarded-*
+        // para que Laravel sepa que la petición original llegó por HTTPS y con qué host.
+        $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
