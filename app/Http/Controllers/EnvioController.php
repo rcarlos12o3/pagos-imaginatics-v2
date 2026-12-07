@@ -264,6 +264,7 @@ class EnvioController extends Controller
             'trimestral' => 7,
             'semestral' => 15,
             'anual' => 30,
+            'trienal' => 30,
             default => 7,
         };
 
@@ -354,6 +355,7 @@ class EnvioController extends Controller
             'trimestral' => $siguiente->addMonths(3)->subDay(),
             'semestral' => $siguiente->addMonths(6)->subDay(),
             'anual' => $siguiente->addYear()->subDay(),
+            'trienal' => $siguiente->addYears(3)->subDay(),
             default => $siguiente,
         };
     }

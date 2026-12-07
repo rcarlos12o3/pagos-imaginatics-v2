@@ -78,6 +78,35 @@ class PagosTest extends TestCase
         $this->assertSame(15000, (int) round(DB::table('pago_aplicaciones')->sum('monto') * 100));
     }
 
+    public function test_servicio_trienal_avanza_tres_anos_al_pagarse(): void
+    {
+        $s = $this->servicio(['periodo_facturacion' => 'trienal', 'precio' => '900.00', 'fecha_vencimiento' => '2026-12-15']);
+
+        $this->pagar([
+            'monto_pagado' => '900.00',
+            'servicios_pagados' => [$s->id],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('2029-12-15', $s->refresh()->fecha_vencimiento->format('Y-m-d'));
+        $this->assertSame('2026-12-15', \App\Services\PagoService::vencimientoAnterior('2029-12-15', 'trienal'));
+    }
+
+    public function test_crear_servicio_trienal(): void
+    {
+        $this->post(route('servicios.store'), [
+            'cliente_id' => $this->clienteId,
+            'servicio_id' => $this->catalogoId,
+            'precio' => '900',
+            'moneda' => 'PEN',
+            'periodo_facturacion' => 'trienal',
+            'fecha_inicio' => '2026-12-07',
+            'fecha_vencimiento' => '2029-12-07',
+            'auto_renovacion' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('servicios_contratados', ['periodo_facturacion' => 'trienal', 'cliente_id' => $this->clienteId]);
+    }
+
     public function test_reparto_que_no_suma_el_monto_pagado_se_rechaza(): void
     {
         $a = $this->servicio();

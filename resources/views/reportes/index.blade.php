@@ -31,7 +31,7 @@
 
 @php
     $fmt = fn ($v) => $simbolo . ' ' . number_format($v, 2);
-    $periodos = ['mensual' => 'Mensuales', 'trimestral' => 'Trimestrales', 'semestral' => 'Semestrales', 'anual' => 'Anuales'];
+    $periodos = ['mensual' => 'Mensuales', 'trimestral' => 'Trimestrales', 'semestral' => 'Semestrales', 'anual' => 'Anuales', 'trienal' => 'Trienales'];
     // Rampa ordinal (claro → oscuro = más antiguo), validada con --ordinal
     $rampaTramos = ['#84b9f3', '#338ced', '#2370cd', '#0f4a96'];
     $maxTramo = max(array_column($cartera['tramos'], 'total') ?: [0]) ?: 1;
@@ -247,7 +247,7 @@
         <!-- Composición del ingreso recurrente -->
         <div class="bg-white rounded-lg shadow-sm p-5">
             <div class="text-sm font-semibold viz-ink">Ingreso recurrente por tipo de periodo</div>
-            <div class="text-xs viz-ink-2 mt-0.5 mb-3">Precio llevado a su equivalente mensual (anual ÷ 12, semestral ÷ 6, trimestral ÷ 3).</div>
+            <div class="text-xs viz-ink-2 mt-0.5 mb-3">Precio llevado a su equivalente mensual (trienal ÷ 36, anual ÷ 12, semestral ÷ 6, trimestral ÷ 3).</div>
             <table class="w-full text-sm">
                 <thead>
                     <tr class="text-left text-xs viz-ink-2">

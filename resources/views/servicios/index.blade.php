@@ -64,6 +64,7 @@
                     <option value="trimestral" {{ request('periodo') == 'trimestral' ? 'selected' : '' }}>Trimestral</option>
                     <option value="semestral" {{ request('periodo') == 'semestral' ? 'selected' : '' }}>Semestral</option>
                     <option value="anual" {{ request('periodo') == 'anual' ? 'selected' : '' }}>Anual</option>
+                    <option value="trienal" {{ request('periodo') == 'trienal' ? 'selected' : '' }}>Trienal</option>
                 </select>
             </div>
             <div class="flex items-end gap-2">

@@ -20,6 +20,7 @@ class ReporteFinancieroService
         'trimestral' => 3,
         'semestral' => 6,
         'anual' => 12,
+        'trienal' => 36,
     ];
 
     /** Tramos de antigüedad de la deuda, en días de atraso (inclusive). */

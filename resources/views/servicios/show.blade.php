@@ -408,7 +408,11 @@ function actualizarPrecioSugerido() {
         let meses = 1;
         let periodoNombre = 'mensual';
 
-        if (nombreServicio.includes('anual')) {
+        // Antes que "anual": "trianual" también contiene "anual"
+        if (nombreServicio.includes('trienal') || nombreServicio.includes('trianual') || nombreServicio.includes('3 años')) {
+            meses = 36;
+            periodoNombre = 'trienal';
+        } else if (nombreServicio.includes('anual')) {
             meses = 12;
             periodoNombre = 'anual';
         } else if (nombreServicio.includes('semestral')) {

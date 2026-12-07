@@ -83,7 +83,7 @@ class ServicioContratadoController extends Controller
             'servicio_id' => 'required|exists:catalogo_servicios,id',
             'precio' => 'required|numeric|min:0',
             'moneda' => 'required|in:PEN,USD',
-            'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual',
+            'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual,trienal',
             'fecha_inicio' => 'required|date',
             'fecha_vencimiento' => 'required|date|after_or_equal:fecha_inicio',
             'auto_renovacion' => 'boolean',
@@ -163,7 +163,7 @@ class ServicioContratadoController extends Controller
         $validated = $request->validate([
             'precio' => 'required|numeric|min:0',
             'moneda' => 'required|in:PEN,USD',
-            'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual',
+            'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual,trienal',
             'fecha_vencimiento' => 'required|date',
             'auto_renovacion' => 'boolean',
             'notas' => 'nullable|string',
@@ -483,6 +483,11 @@ class ServicioContratadoController extends Controller
     private function extraerPeriodicidad(string $nombreServicio): string
     {
         $nombre = strtolower($nombreServicio);
+
+        // Antes que "anual": "trianual" también contiene "anual"
+        if (str_contains($nombre, 'trienal') || str_contains($nombre, 'trianual') || str_contains($nombre, '3 años')) {
+            return 'trienal';
+        }
 
         if (str_contains($nombre, 'mensual')) {
             return 'mensual';

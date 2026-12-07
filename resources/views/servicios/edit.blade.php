@@ -67,6 +67,7 @@
                 <option value="trimestral" {{ $servicio->periodo_facturacion == 'trimestral' ? 'selected' : '' }}>Trimestral</option>
                 <option value="semestral" {{ $servicio->periodo_facturacion == 'semestral' ? 'selected' : '' }}>Semestral</option>
                 <option value="anual" {{ $servicio->periodo_facturacion == 'anual' ? 'selected' : '' }}>Anual</option>
+                <option value="trienal" {{ $servicio->periodo_facturacion == 'trienal' ? 'selected' : '' }}>Trienal (cada 3 años)</option>
             </select>
             @error('periodo_facturacion')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

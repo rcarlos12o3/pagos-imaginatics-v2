@@ -161,6 +161,7 @@ class PagoService
             'trimestral' => $f->addMonthsNoOverflow(3),
             'semestral' => $f->addMonthsNoOverflow(6),
             'anual' => $f->addYearNoOverflow(),
+            'trienal' => $f->addYearsNoOverflow(3),
             default => $f->addMonthNoOverflow(),
         })->format('Y-m-d');
     }
@@ -174,6 +175,7 @@ class PagoService
             'trimestral' => $f->subMonthsNoOverflow(3),
             'semestral' => $f->subMonthsNoOverflow(6),
             'anual' => $f->subYearNoOverflow(),
+            'trienal' => $f->subYearsNoOverflow(3),
             default => $f->subMonthNoOverflow(),
         })->format('Y-m-d');
     }

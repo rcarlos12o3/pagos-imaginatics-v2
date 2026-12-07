@@ -82,6 +82,7 @@
                 <option value="trimestral" {{ old('periodo_facturacion') == 'trimestral' ? 'selected' : '' }}>Trimestral</option>
                 <option value="semestral" {{ old('periodo_facturacion') == 'semestral' ? 'selected' : '' }}>Semestral</option>
                 <option value="anual" {{ old('periodo_facturacion', 'anual') == 'anual' ? 'selected' : '' }}>Anual</option>
+                <option value="trienal" {{ old('periodo_facturacion') == 'trienal' ? 'selected' : '' }}>Trienal (cada 3 años)</option>
             </select>
             @error('periodo_facturacion')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
@@ -158,7 +159,7 @@
                 else this.sugerida = this.calcular();
             },
             meses() {
-                return { mensual: 1, trimestral: 3, semestral: 6, anual: 12 }[this.periodo] || 0;
+                return { mensual: 1, trimestral: 3, semestral: 6, anual: 12, trienal: 36 }[this.periodo] || 0;
             },
             calcular() {
                 if (!this.inicio || !this.meses()) return '';

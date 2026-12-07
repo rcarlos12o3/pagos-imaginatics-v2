@@ -65,6 +65,7 @@
                     <option value="trimestral">Trimestral</option>
                     <option value="semestral">Semestral</option>
                     <option value="anual">Anual</option>
+                    <option value="trienal">Trienal</option>
                 </select>
             </div>
             <div>
