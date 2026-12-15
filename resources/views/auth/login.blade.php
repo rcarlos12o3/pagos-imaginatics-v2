@@ -89,11 +89,13 @@
         if (window.Passkeys?.isSupported()) {
             boton.hidden = false;
 
-            boton.addEventListener('click', async () => {
+            const entrar = async (automatico = false) => {
                 boton.disabled = true;
                 error.textContent = '';
                 try {
-                    const r = await window.Passkeys.verify({ remember: true });
+                    const r = await window.Passkeys.verify(); // sin "recordarme", igual que el login con contraseña (usuarios no tiene remember_token)
+                    localStorage.setItem('passkey-activa', '1');
+                    sessionStorage.removeItem('cerro-sesion');
                     location.href = r?.redirect || '/dashboard';
                 } catch (e) {
                     // La sesión ya estaba iniciada (p. ej. otra pestaña): el servidor manda al dashboard
@@ -101,10 +103,20 @@
                         location.href = e.url;
                         return;
                     }
-                    error.textContent = window.mensajePasskey(e);
+                    // Al abrir la app, si se cancela (o el navegador exige tocar el botón) no se muestra nada
+                    if (!(automatico && e?.name === 'UserCancelledError')) {
+                        error.textContent = window.mensajePasskey(e);
+                    }
                     boton.disabled = false;
                 }
-            });
+            };
+
+            boton.addEventListener('click', () => entrar());
+
+            // Al abrir la app: pide Face ID solo si este dispositivo ya lo usa y no se acaba de cerrar sesión
+            if (localStorage.getItem('passkey-activa') && !sessionStorage.getItem('cerro-sesion')) {
+                entrar(true);
+            }
         }
     </script>
 </body>

@@ -54,5 +54,8 @@ document.addEventListener('submit', (e) => {
 
     if (form.action && new URL(form.action, location.href).pathname === '/logout') {
         limpiarPaginasGuardadas();
+        sessionStorage.setItem('cerro-sesion', '1'); // el login no pide Face ID solo después de salir
+    } else if (form.action && new URL(form.action, location.href).pathname === '/login') {
+        sessionStorage.removeItem('cerro-sesion');
     }
 }, true);
