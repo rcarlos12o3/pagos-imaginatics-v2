@@ -166,6 +166,43 @@ class PagoService
         })->format('Y-m-d');
     }
 
+    /**
+     * Fecha del cobro siguiente de un servicio.
+     *
+     * Un servicio adelantado que aún no paga su primer periodo tiene el cobro el día que
+     * empieza (fecha_inicio); al pagarlo queda cubierto hasta el fin de ese primer periodo
+     * (inicia 12/12 → cubierto hasta 11/01), igual que la fecha que sugiere el formulario.
+     * Desde ahí, y en los servicios al vencer, cada periodo suma su duración.
+     */
+    public static function siguienteCobro(ServicioContratado $servicio, string $fecha): string
+    {
+        $inicio = $servicio->fecha_inicio?->format('Y-m-d');
+
+        if ($servicio->esAdelantado() && $inicio === Carbon::parse($fecha)->format('Y-m-d')) {
+            return self::finPrimerPeriodo($inicio, $servicio->periodo_facturacion);
+        }
+
+        return self::siguienteVencimiento($fecha, $servicio->periodo_facturacion);
+    }
+
+    /**
+     * Último día del primer periodo: el día anterior al mismo día del mes destino
+     * (06/10 → 05/11). Si ese día no existe en el mes destino se usa su último día;
+     * si inicia el día 1, el último día del mes anterior al destino.
+     */
+    public static function finPrimerPeriodo(string $inicio, ?string $periodo): string
+    {
+        $f = Carbon::parse($inicio);
+        $meses = ReporteFinancieroService::MESES_POR_PERIODO[$periodo] ?? 1;
+        $destino = $f->copy()->startOfMonth()->addMonths($meses);
+
+        if ($f->day === 1) {
+            return $destino->subDay()->format('Y-m-d');
+        }
+
+        return $destino->day(min($f->day - 1, $destino->daysInMonth))->format('Y-m-d');
+    }
+
     /** Inverso de siguienteVencimiento: el vencimiento un periodo antes */
     public static function vencimientoAnterior(string $fecha, ?string $periodo): string
     {
@@ -258,7 +295,7 @@ class PagoService
                 // Cada precio completo cubierto adelanta un periodo; el resto queda como abono
                 $fecha ??= $fechaPago;
                 while ($abono >= $precio) {
-                    $fecha = self::siguienteVencimiento($fecha, $servicio->periodo_facturacion);
+                    $fecha = self::siguienteCobro($servicio, $fecha);
                     $abono -= $precio;
                     $periodos++;
                 }

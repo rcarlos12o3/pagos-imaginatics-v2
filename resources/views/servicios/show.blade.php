@@ -28,6 +28,20 @@
             </button>
         @endif
 
+        @if($previaBaja)
+            <button type="button" onclick="document.getElementById('baja-form').classList.remove('hidden')"
+                    class="px-3 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700">
+                Dar de baja
+            </button>
+        @endif
+
+        @if($servicio->baja && ($servicio->baja->monto_perdida > 0 || $servicio->baja->monto_no_renovado > 0))
+            <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->id]) }}"
+               class="px-3 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700">
+                Registrar pago recuperado
+            </a>
+        @endif
+
         <a href="{{ route('servicios.edit', $servicio) }}"
            class="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700">
             Editar
@@ -106,7 +120,7 @@
     <!-- Detalles de Facturación -->
     <div class="bg-white shadow-sm rounded-lg p-6">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Facturación</h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
             <div>
                 <span class="text-sm text-gray-600">Precio:</span>
                 <p class="text-lg font-bold text-gray-900">{{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }}</p>
@@ -114,6 +128,13 @@
             <div>
                 <span class="text-sm text-gray-600">Periodo:</span>
                 <p class="text-sm font-medium text-gray-900">{{ ucfirst($servicio->periodo_facturacion) }}</p>
+            </div>
+            <div>
+                <span class="text-sm text-gray-600">Modalidad de cobro:</span>
+                <p class="text-sm font-medium text-gray-900">
+                    {{ $servicio->modalidad_nombre }}
+                    <span class="block text-xs font-normal text-gray-500">{{ $servicio->esAdelantado() ? 'Paga al inicio del periodo' : 'Paga al final del periodo' }}</span>
+                </p>
             </div>
             <div>
                 <span class="text-sm text-gray-600">Auto Renovación:</span>
@@ -131,8 +152,11 @@
                 <p class="text-sm font-medium text-gray-900">{{ $servicio->fecha_inicio->format('d/m/Y') }}</p>
             </div>
             <div>
-                <span class="text-sm text-gray-600">Fecha de Vencimiento:</span>
+                <span class="text-sm text-gray-600">{{ $servicio->esperaPrimerPago() ? 'Primer pago (al iniciar):' : 'Fecha de Vencimiento:' }}</span>
                 <p class="text-sm font-medium text-gray-900">{{ $servicio->fecha_vencimiento->format('d/m/Y') }}</p>
+                @if($servicio->esperaPrimerPago())
+                    <p class="text-xs text-gray-500">Al pagarlo queda cubierto hasta el {{ \Carbon\Carbon::parse(\App\Services\PagoService::finPrimerPeriodo($servicio->fecha_inicio->format('Y-m-d'), $servicio->periodo_facturacion))->format('d/m/Y') }}</p>
+                @endif
             </div>
             @if($servicio->fecha_ultima_factura)
             <div>
@@ -149,6 +173,34 @@
         <h3 class="text-lg font-medium text-gray-900 mb-2">Notas</h3>
         <p class="text-sm text-gray-700">{{ $servicio->notas }}</p>
     </div>
+    @endif
+
+    <!-- Baja -->
+    @if($servicio->baja)
+        @php($b = $servicio->baja)
+        @php($sim = \App\Models\HistorialPago::simbolo($b->moneda))
+        <div class="bg-white shadow-sm rounded-lg p-6">
+            <h3 class="text-lg font-medium text-gray-900 mb-4">Baja del {{ $b->fecha_baja->format('d/m/Y') }}</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <span class="text-sm text-gray-600">Se fue debiendo (pérdida):</span>
+                    <p class="text-lg font-bold {{ $b->monto_perdida > 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $sim }} {{ number_format((float) $b->monto_perdida, 2) }}</p>
+                    <p class="text-xs text-gray-500">{{ $b->periodos_perdida }} {{ $b->periodos_perdida === 1 ? 'periodo usado sin pagar' : 'periodos usados sin pagar' }}</p>
+                </div>
+                <div>
+                    <span class="text-sm text-gray-600">No renovó:</span>
+                    <p class="text-lg font-bold text-gray-900">{{ $sim }} {{ number_format((float) $b->monto_no_renovado, 2) }}</p>
+                    <p class="text-xs text-gray-500">No es pérdida: el periodo no se usó</p>
+                </div>
+                <div>
+                    <span class="text-sm text-gray-600">Recuperado después de la baja:</span>
+                    <p class="text-lg font-bold {{ $recuperado > 0 ? 'text-green-600' : 'text-gray-900' }}">{{ $sim }} {{ number_format($recuperado, 2) }}</p>
+                    @if($b->debe_desde)
+                        <p class="text-xs text-gray-500">Debía desde el {{ $b->debe_desde->format('d/m/Y') }}</p>
+                    @endif
+                </div>
+            </div>
+        </div>
     @endif
 
     <!-- Motivo de Suspensión -->
@@ -179,6 +231,50 @@
     </div>
     @endif
 </div>
+
+@if($previaBaja)
+@php($sim = \App\Models\HistorialPago::simbolo($servicio->moneda))
+<!-- Formulario Dar de baja (oculto) -->
+<div id="baja-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-lg p-6 max-w-md w-full">
+        <h3 class="text-lg font-medium text-gray-900 mb-2">Dar de baja el servicio</h3>
+        <p class="text-sm text-gray-600 mb-4">El servicio queda cancelado y deja de cobrarse. Esto no se puede deshacer.</p>
+
+        <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 mb-4 text-sm space-y-1">
+            @if($previaBaja['periodos_perdida'] === 0 && $previaBaja['periodos_no_renovados'] === 0)
+                <p class="text-gray-700">Está al día: no queda nada pendiente.</p>
+            @endif
+            @if($previaBaja['periodos_perdida'] > 0)
+                <p class="text-red-700"><strong>Se va debiendo {{ $sim }} {{ number_format((float) $previaBaja['monto_perdida'], 2) }}</strong>
+                    ({{ $previaBaja['periodos_perdida'] }} {{ $previaBaja['periodos_perdida'] === 1 ? 'periodo usado' : 'periodos usados' }} sin pagar): queda como pérdida.</p>
+            @endif
+            @if($previaBaja['periodos_no_renovados'] > 0)
+                <p class="text-gray-700"><strong>No renovó {{ $sim }} {{ number_format((float) $previaBaja['monto_no_renovado'], 2) }}</strong>: no es pérdida, el periodo no se pagó por adelantado.</p>
+            @endif
+        </div>
+
+        <form action="{{ route('servicios.destroy', $servicio) }}" method="POST">
+            @csrf
+            @method('DELETE')
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Motivo</label>
+                <textarea name="motivo" rows="3" placeholder="Ej: El cliente ya no renovó"
+                          class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"></textarea>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" onclick="document.getElementById('baja-form').classList.add('hidden')"
+                        class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    Volver
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 bg-red-600 text-white rounded-md text-sm font-medium hover:bg-red-700">
+                    Dar de baja
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 
 <!-- Formulario Suspender (oculto) -->
 <div id="suspender-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50">

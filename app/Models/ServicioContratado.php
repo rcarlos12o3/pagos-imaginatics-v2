@@ -6,6 +6,7 @@ use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ServicioContratado extends Model
 {
@@ -13,9 +14,24 @@ class ServicioContratado extends Model
 
     public const ENTIDAD_BITACORA = 'servicio';
 
+    /** Paga al final del periodo, por el servicio ya usado (todos los servicios anteriores) */
+    public const MODALIDAD_VENCIDO = 'vencido';
+
+    /** Paga al inicio del periodo, por el servicio que va a usar */
+    public const MODALIDAD_ADELANTADO = 'adelantado';
+
+    public const MODALIDADES = [
+        self::MODALIDAD_VENCIDO => 'Al vencer',
+        self::MODALIDAD_ADELANTADO => 'Adelantado',
+    ];
+
     protected $table = 'servicios_contratados';
 
     public $timestamps = false;
+
+    protected $attributes = [
+        'modalidad_cobro' => self::MODALIDAD_VENCIDO,
+    ];
 
     protected $fillable = [
         'cliente_id',
@@ -24,6 +40,7 @@ class ServicioContratado extends Model
         'monto_abonado',
         'moneda',
         'periodo_facturacion',
+        'modalidad_cobro',
         'fecha_inicio',
         'fecha_vencimiento',
         'fecha_ultima_factura',
@@ -71,6 +88,35 @@ class ServicioContratado extends Model
     public function envios(): HasMany
     {
         return $this->hasMany(EnvioWhatsapp::class, 'servicio_contratado_id');
+    }
+
+    /**
+     * Baja registrada al cancelar el servicio
+     */
+    public function baja(): HasOne
+    {
+        return $this->hasOne(BajaServicio::class, 'servicio_contratado_id');
+    }
+
+    public function esAdelantado(): bool
+    {
+        return $this->modalidad_cobro === self::MODALIDAD_ADELANTADO;
+    }
+
+    /**
+     * Adelantado que aún no paga su primer periodo: el cobro vence el día que empieza
+     */
+    public function esperaPrimerPago(): bool
+    {
+        return $this->esAdelantado()
+            && $this->fecha_inicio
+            && $this->fecha_vencimiento
+            && $this->fecha_inicio->format('Y-m-d') === $this->fecha_vencimiento->format('Y-m-d');
+    }
+
+    public function getModalidadNombreAttribute(): string
+    {
+        return self::MODALIDADES[$this->modalidad_cobro] ?? self::MODALIDADES[self::MODALIDAD_VENCIDO];
     }
 
     /**

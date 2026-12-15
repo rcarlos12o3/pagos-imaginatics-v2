@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BajaServicio;
 use App\Models\HistorialPago;
 use App\Models\PagoAplicacion;
 use App\Models\ServicioContratado;
@@ -195,7 +196,7 @@ class ReporteFinancieroService
         };
 
         // 1. Lo cobrado, repartido entre los vencimientos que cubrió cada pago
-        $aplicaciones = PagoAplicacion::with(['servicio:id,periodo_facturacion,precio', 'pago:id,fecha_pago'])
+        $aplicaciones = PagoAplicacion::with(['servicio:id,periodo_facturacion,precio,modalidad_cobro,fecha_inicio', 'pago:id,fecha_pago'])
             ->whereHas('pago', fn ($q) => $q->vigentes()->where('moneda', $moneda))
             ->get();
 
@@ -212,7 +213,9 @@ class ReporteFinancieroService
                 $precioPeriodo = intdiv($monto + $anterior - $nuevo, $n);
                 for ($k = 0; $k < $n; $k++) {
                     $agregar($a->servicio_contratado_id, $fecha, $precioPeriodo, $k === 0 ? $precioPeriodo - $anterior : $precioPeriodo, true);
-                    $fecha = PagoService::siguienteVencimiento($fecha, $periodo);
+                    $fecha = $a->servicio
+                        ? PagoService::siguienteCobro($a->servicio, $fecha)
+                        : PagoService::siguienteVencimiento($fecha, $periodo);
                 }
                 if ($nuevo > 0) {
                     $agregar($a->servicio_contratado_id, $fecha, $precioPeriodo, $nuevo, false);
@@ -251,7 +254,7 @@ class ReporteFinancieroService
                 if (!$servicio->auto_renovacion) {
                     break;
                 }
-                $fecha = PagoService::siguienteVencimiento($fecha, $servicio->periodo_facturacion);
+                $fecha = PagoService::siguienteCobro($servicio, $fecha);
                 $esActual = false;
             }
         }
@@ -358,7 +361,7 @@ class ReporteFinancieroService
                 if (!$servicio->auto_renovacion) {
                     continue 2;
                 }
-                $fecha = CarbonImmutable::parse(PagoService::siguienteVencimiento($fecha->format('Y-m-d'), $servicio->periodo_facturacion));
+                $fecha = CarbonImmutable::parse(PagoService::siguienteCobro($servicio, $fecha->format('Y-m-d')));
                 $esVencimientoActual = false;
             }
 
@@ -375,7 +378,7 @@ class ReporteFinancieroService
                 if (!$servicio->auto_renovacion) {
                     break;
                 }
-                $fecha = CarbonImmutable::parse(PagoService::siguienteVencimiento($fecha->format('Y-m-d'), $servicio->periodo_facturacion));
+                $fecha = CarbonImmutable::parse(PagoService::siguienteCobro($servicio, $fecha->format('Y-m-d')));
                 $esVencimientoActual = false;
             }
         }
@@ -424,6 +427,89 @@ class ReporteFinancieroService
             'clientes' => $clientes->count(),
             'tramos' => $tramos,
             'top_clientes' => $clientes->take($topClientes)->all(),
+        ];
+    }
+
+    /**
+     * Bajas de servicios de los últimos N meses: lo que se perdió (servicio usado sin pagar)
+     * y lo que no se renovó (adelantado que no pagó), en el mes de la baja. Lo que se cobra
+     * después de una baja es recuperación y cuenta en el mes en que se pagó.
+     */
+    public function bajas(string $moneda, int $meses = 12): array
+    {
+        $inicio = $this->hoy->startOfMonth()->subMonths($meses - 1);
+        $fin = $this->hoy->endOfMonth();
+
+        $porMes = [];
+        for ($i = 0; $i < $meses; $i++) {
+            $mes = $inicio->addMonths($i);
+            $porMes[$mes->format('Y-m')] = [
+                'mes' => $mes->format('Y-m'),
+                'etiqueta' => $this->etiquetaMes($mes),
+                'perdida' => 0.0, 'con_perdida' => 0,
+                'no_renovado' => 0.0, 'no_renovaron' => 0,
+                'recuperado' => 0.0,
+            ];
+        }
+
+        $bajas = BajaServicio::with(['cliente:id,razon_social,ruc', 'servicio:id,servicio_id', 'servicio.catalogoServicio:id,nombre'])
+            ->where('moneda', $moneda)
+            ->whereBetween('fecha_baja', [$inicio->format('Y-m-d'), $fin->format('Y-m-d')])
+            ->orderByDesc('fecha_baja')
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($bajas as $b) {
+            $clave = $b->fecha_baja->format('Y-m');
+            if ((float) $b->monto_perdida > 0) {
+                $porMes[$clave]['perdida'] = round($porMes[$clave]['perdida'] + (float) $b->monto_perdida, 2);
+                $porMes[$clave]['con_perdida']++;
+            }
+            if ((float) $b->monto_no_renovado > 0) {
+                $porMes[$clave]['no_renovado'] = round($porMes[$clave]['no_renovado'] + (float) $b->monto_no_renovado, 2);
+                $porMes[$clave]['no_renovaron']++;
+            }
+        }
+
+        // Recuperado: pagos vigentes aplicados a un servicio después de su baja (cualquier baja)
+        $recuperaciones = PagoAplicacion::query()
+            ->join('historial_pagos', 'historial_pagos.id', '=', 'pago_aplicaciones.pago_id')
+            ->join('bajas_servicio', 'bajas_servicio.servicio_contratado_id', '=', 'pago_aplicaciones.servicio_contratado_id')
+            ->where('historial_pagos.estado', HistorialPago::ESTADO_REGISTRADO)
+            ->where('historial_pagos.moneda', $moneda)
+            ->whereColumn('historial_pagos.fecha_pago', '>=', 'bajas_servicio.fecha_baja')
+            ->get(['pago_aplicaciones.servicio_contratado_id', 'pago_aplicaciones.monto', 'historial_pagos.fecha_pago']);
+
+        $recuperadoPorServicio = [];
+        foreach ($recuperaciones as $r) {
+            $recuperadoPorServicio[$r->servicio_contratado_id] = round(($recuperadoPorServicio[$r->servicio_contratado_id] ?? 0) + (float) $r->monto, 2);
+            $clave = Carbon::parse($r->fecha_pago)->format('Y-m');
+            if (isset($porMes[$clave])) {
+                $porMes[$clave]['recuperado'] = round($porMes[$clave]['recuperado'] + (float) $r->monto, 2);
+            }
+        }
+
+        $meses = array_values($porMes);
+
+        return [
+            'perdida' => round(array_sum(array_column($meses, 'perdida')), 2),
+            'con_perdida' => array_sum(array_column($meses, 'con_perdida')),
+            'no_renovado' => round(array_sum(array_column($meses, 'no_renovado')), 2),
+            'no_renovaron' => array_sum(array_column($meses, 'no_renovaron')),
+            'recuperado' => round(array_sum(array_column($meses, 'recuperado')), 2),
+            'meses' => $meses,
+            'detalle' => $bajas->filter(fn ($b) => (float) $b->monto_perdida > 0 || (float) $b->monto_no_renovado > 0)
+                ->map(fn ($b) => [
+                    'servicio_id' => $b->servicio_contratado_id,
+                    'fecha' => $b->fecha_baja->format('d/m/Y'),
+                    'razon_social' => $b->cliente->razon_social ?? '—',
+                    'ruc' => $b->cliente->ruc ?? '',
+                    'servicio' => $b->servicio?->catalogoServicio?->nombre ?? 'Servicio',
+                    'modalidad' => $b->modalidad_cobro,
+                    'perdida' => (float) $b->monto_perdida,
+                    'no_renovado' => (float) $b->monto_no_renovado,
+                    'recuperado' => $recuperadoPorServicio[$b->servicio_contratado_id] ?? 0.0,
+                ])->values()->all(),
         ];
     }
 

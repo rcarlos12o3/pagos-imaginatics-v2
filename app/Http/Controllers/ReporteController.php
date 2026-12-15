@@ -42,6 +42,7 @@ class ReporteController extends Controller
             'recurrente' => $reporte->ingresoRecurrente($moneda),
             'proyeccion' => $reporte->proyeccion($moneda),
             'cartera' => $reporte->cartera($moneda),
+            'bajas' => $reporte->bajas($moneda),
             'clienteInactivo' => $reporte->serviciosConClienteInactivo($moneda),
         ]);
     }

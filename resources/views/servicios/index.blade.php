@@ -114,6 +114,9 @@
                         <span class="px-2 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
                             {{ ucfirst($servicio->periodo_facturacion) }}
                         </span>
+                        @if($servicio->esAdelantado())
+                            <span class="ml-1 px-2 py-1 text-xs font-medium rounded-full bg-amber-100 text-amber-800">Adelantado</span>
+                        @endif
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                         {{ $servicio->fecha_vencimiento->format('d/m/Y') }}

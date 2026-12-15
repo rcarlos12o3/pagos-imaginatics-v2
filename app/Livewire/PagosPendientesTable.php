@@ -90,6 +90,7 @@ class PagosPendientesTable extends Component
                 DB::raw('(servicios_contratados.precio - servicios_contratados.monto_abonado) as saldo_restante'),
                 'servicios_contratados.moneda',
                 'servicios_contratados.periodo_facturacion',
+                'servicios_contratados.modalidad_cobro',
                 'servicios_contratados.fecha_vencimiento',
                 DB::raw('DATEDIFF(servicios_contratados.fecha_vencimiento, CURDATE()) as dias_para_vencer'),
                 DB::raw("

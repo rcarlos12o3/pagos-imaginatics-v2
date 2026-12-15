@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CatalogoServicio;
 use App\Models\Cliente;
 use App\Models\ServicioContratado;
+use App\Services\BajaService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -84,11 +86,20 @@ class ServicioContratadoController extends Controller
             'precio' => 'required|numeric|min:0',
             'moneda' => 'required|in:PEN,USD',
             'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual,trienal',
+            'modalidad_cobro' => ['nullable', Rule::in(array_keys(ServicioContratado::MODALIDADES))],
             'fecha_inicio' => 'required|date',
-            'fecha_vencimiento' => 'required|date|after_or_equal:fecha_inicio',
+            'fecha_vencimiento' => 'required_unless:modalidad_cobro,adelantado|nullable|date|after_or_equal:fecha_inicio',
             'auto_renovacion' => 'boolean',
             'notas' => 'nullable|string',
         ]);
+
+        $validated['modalidad_cobro'] ??= ServicioContratado::MODALIDAD_VENCIDO;
+
+        // Adelantado: el primer pago se cobra el día que empieza; al registrarlo, el servicio
+        // queda cubierto hasta el fin del primer periodo
+        if ($validated['modalidad_cobro'] === ServicioContratado::MODALIDAD_ADELANTADO) {
+            $validated['fecha_vencimiento'] = $validated['fecha_inicio'];
+        }
 
         try {
             DB::beginTransaction();
@@ -99,6 +110,7 @@ class ServicioContratadoController extends Controller
                 'precio' => $validated['precio'],
                 'moneda' => $validated['moneda'],
                 'periodo_facturacion' => $validated['periodo_facturacion'],
+                'modalidad_cobro' => $validated['modalidad_cobro'],
                 'fecha_inicio' => $validated['fecha_inicio'],
                 'fecha_vencimiento' => $validated['fecha_vencimiento'],
                 'fecha_proximo_pago' => $validated['fecha_vencimiento'],
@@ -135,9 +147,21 @@ class ServicioContratadoController extends Controller
      */
     public function show(ServicioContratado $servicio): View
     {
-        $servicio->load(['cliente', 'catalogoServicio', 'envios']);
+        $servicio->load(['cliente', 'catalogoServicio', 'envios', 'baja']);
 
-        return view('servicios.show', compact('servicio'));
+        // Lo que quedaría sin pagar si se da de baja hoy
+        $previaBaja = $this->puedeDarseDeBaja($servicio)
+            ? app(BajaService::class)->calcular($servicio, Carbon::now('America/Lima')->format('Y-m-d'))
+            : null;
+
+        // Pagos recibidos después de la baja (recuperación)
+        $recuperado = $servicio->baja
+            ? (float) \App\Models\PagoAplicacion::where('servicio_contratado_id', $servicio->id)
+                ->whereHas('pago', fn ($q) => $q->vigentes()->whereDate('fecha_pago', '>=', $servicio->baja->fecha_baja))
+                ->sum('monto')
+            : 0;
+
+        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado'));
     }
 
     /**
@@ -164,6 +188,7 @@ class ServicioContratadoController extends Controller
             'precio' => 'required|numeric|min:0',
             'moneda' => 'required|in:PEN,USD',
             'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual,trienal',
+            'modalidad_cobro' => ['required', Rule::in(array_keys(ServicioContratado::MODALIDADES))],
             'fecha_vencimiento' => 'required|date',
             'auto_renovacion' => 'boolean',
             'notas' => 'nullable|string',
@@ -174,6 +199,7 @@ class ServicioContratadoController extends Controller
                 'precio' => $validated['precio'],
                 'moneda' => $validated['moneda'],
                 'periodo_facturacion' => $validated['periodo_facturacion'],
+                'modalidad_cobro' => $validated['modalidad_cobro'],
                 'fecha_vencimiento' => $validated['fecha_vencimiento'],
                 'auto_renovacion' => $request->boolean('auto_renovacion'),
                 'notas' => $validated['notas'] ?? null,
@@ -200,29 +226,38 @@ class ServicioContratadoController extends Controller
     /**
      * Remove the specified resource from storage (cancelar, no eliminar físicamente).
      */
-    public function destroy(Request $request, ServicioContratado $servicio): RedirectResponse
+    public function destroy(Request $request, ServicioContratado $servicio, BajaService $bajas): RedirectResponse
     {
-        try {
-            $servicio->update([
-                'estado' => 'cancelado',
-                'motivo_suspension' => $request->input('motivo', 'Cancelado manualmente')
-            ]);
-
-            Log::info('Servicio cancelado', [
-                'contrato_id' => $servicio->id,
-                'motivo' => $request->input('motivo')
-            ]);
-
-            return redirect()
-                ->route('servicios.index')
-                ->with('success', 'Servicio cancelado exitosamente');
-
-        } catch (\Exception $e) {
-            Log::error('Error al cancelar servicio', ['error' => $e->getMessage()]);
-
-            return back()
-                ->with('error', 'Error al cancelar servicio: ' . $e->getMessage());
+        if (!$this->puedeDarseDeBaja($servicio)) {
+            return back()->with('error', 'Este servicio no se puede dar de baja (ya está cancelado o fue migrado a otro plan).');
         }
+
+        $validated = $request->validate([
+            'motivo' => 'nullable|string|max:500',
+        ]);
+
+        $baja = $bajas->darDeBaja($servicio, $validated['motivo'] ?? null, auth()->user()->nombre ?? 'Sistema');
+
+        Log::info('Servicio dado de baja', ['contrato_id' => $servicio->id, 'baja_id' => $baja->id]);
+
+        $simbolo = \App\Models\HistorialPago::simbolo($baja->moneda);
+        $detalle = collect([
+            $baja->periodos_perdida ? "se fue debiendo {$simbolo} " . number_format((float) $baja->monto_perdida, 2) : null,
+            $baja->periodos_no_renovados ? "no renovó {$simbolo} " . number_format((float) $baja->monto_no_renovado, 2) : null,
+        ])->filter()->implode(' y ');
+
+        return redirect()
+            ->route('servicios.show', $servicio)
+            ->with('success', 'Servicio dado de baja' . ($detalle ? ": {$detalle}." : ', sin pagos pendientes.'));
+    }
+
+    /**
+     * Se da de baja un servicio activo o suspendido; no uno migrado a otro plan (ya se cerró)
+     */
+    private function puedeDarseDeBaja(ServicioContratado $servicio): bool
+    {
+        return in_array($servicio->estado, ['activo', 'suspendido'], true)
+            && !str_starts_with((string) $servicio->motivo_suspension, 'Migrado a:');
     }
 
     /**
@@ -395,6 +430,7 @@ class ServicioContratadoController extends Controller
                 'precio' => $validated['precio'],
                 'moneda' => $validated['moneda'],
                 'periodo_facturacion' => $periodoNuevo,
+                'modalidad_cobro' => $servicio->modalidad_cobro,
                 'fecha_inicio' => now()->format('Y-m-d'),
                 'fecha_vencimiento' => $validated['fecha_vencimiento'],
                 'fecha_proximo_pago' => $validated['fecha_vencimiento'],

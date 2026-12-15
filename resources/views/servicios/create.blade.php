@@ -72,7 +72,31 @@
             </div>
         </div>
 
-        <div x-data="vencimientoSugerido(@js(old('periodo_facturacion', 'anual')), @js(old('fecha_inicio', date('Y-m-d'))), @js(old('fecha_vencimiento')))" class="space-y-6">
+        <div x-data="vencimientoSugerido(@js(old('periodo_facturacion', 'anual')), @js(old('fecha_inicio', date('Y-m-d'))), @js(old('fecha_vencimiento')))" x-init="modalidad = @js(old('modalidad_cobro', 'vencido'))" class="space-y-6">
+        <!-- Modalidad de cobro -->
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Modalidad de Cobro *</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex items-start gap-2 rounded-lg border p-3 cursor-pointer" :class="modalidad === 'vencido' ? 'border-blue-500 bg-blue-50' : 'border-gray-300'">
+                    <input type="radio" name="modalidad_cobro" value="vencido" x-model="modalidad" class="mt-0.5 text-blue-600 focus:ring-blue-500">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Al vencer</span>
+                        <span class="block text-xs text-gray-500">Paga al final del periodo, por el servicio ya usado.</span>
+                    </span>
+                </label>
+                <label class="flex items-start gap-2 rounded-lg border p-3 cursor-pointer" :class="modalidad === 'adelantado' ? 'border-blue-500 bg-blue-50' : 'border-gray-300'">
+                    <input type="radio" name="modalidad_cobro" value="adelantado" x-model="modalidad" class="mt-0.5 text-blue-600 focus:ring-blue-500">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Adelantado</span>
+                        <span class="block text-xs text-gray-500">Paga al inicio del periodo, por el servicio que va a usar.</span>
+                    </span>
+                </label>
+            </div>
+            @error('modalidad_cobro')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
+
         <!-- Periodo de Facturación -->
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Periodo de Facturación *</label>
@@ -100,9 +124,18 @@
                 @enderror
             </div>
 
-            <div>
+            <div x-show="modalidad === 'adelantado'" style="display: none">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Primer Pago</label>
+                <p class="rounded-md bg-gray-50 border border-gray-200 px-3 py-2 text-sm text-gray-900" x-text="formatear(inicio)"></p>
+                <p class="mt-1 text-xs text-gray-500">
+                    Se cobra el día que empieza. Al registrar el pago, queda cubierto hasta el
+                    <strong x-text="formatear(sugerida)"></strong>.
+                </p>
+            </div>
+
+            <div x-show="modalidad !== 'adelantado'">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Fecha de Vencimiento *</label>
-                <input type="date" name="fecha_vencimiento" x-model="vencimiento" required
+                <input type="date" name="fecha_vencimiento" x-model="vencimiento" :required="modalidad !== 'adelantado'" :disabled="modalidad === 'adelantado'"
                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
                 <p x-show="vencimiento && vencimiento === sugerida" class="mt-1 text-xs text-gray-500">
                     Sugerida según el periodo (+<span x-text="meses()"></span> <span x-text="meses() === 1 ? 'mes' : 'meses'"></span>). Puedes editarla.
@@ -154,6 +187,12 @@
             inicio,
             vencimiento: vencimiento || '',
             sugerida: '',
+            modalidad: 'vencido',
+            formatear(fecha) {
+                if (!fecha) return '—';
+                const [y, m, d] = fecha.split('-');
+                return `${d}/${m}/${y}`;
+            },
             init() {
                 if (!this.vencimiento) this.sugerir();
                 else this.sugerida = this.calcular();

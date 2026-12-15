@@ -351,5 +351,94 @@
             </div>
         </div>
     </div>
+
+    <!-- Bajas: pérdidas y no renovaciones -->
+    <div class="bg-white rounded-lg shadow-sm p-5">
+        <div class="text-sm font-semibold viz-ink">Bajas de los últimos 12 meses</div>
+        <div class="text-xs viz-ink-2 mt-0.5 mb-4">
+            Lo que quedó sin pagar al dar de baja un servicio. <strong>Se fue debiendo</strong> es pérdida: el servicio se usó y no se pagó.
+            <strong>No renovó</strong> no es pérdida: un adelantado que no pagó el periodo siguiente. Lo cobrado después de la baja es <strong>recuperado</strong>.
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+            <div class="rounded-lg border border-gray-200 p-3">
+                <div class="text-xs viz-ink-2">Se fueron debiendo (pérdida)</div>
+                <div class="text-xl font-semibold tabular-nums {{ $bajas['perdida'] > 0 ? 'text-red-600' : 'viz-ink' }}">{{ $fmt($bajas['perdida']) }}</div>
+                <div class="text-xs viz-ink-2">{{ $bajas['con_perdida'] }} {{ $bajas['con_perdida'] === 1 ? 'servicio' : 'servicios' }}</div>
+            </div>
+            <div class="rounded-lg border border-gray-200 p-3">
+                <div class="text-xs viz-ink-2">No renovaron</div>
+                <div class="text-xl font-semibold tabular-nums viz-ink">{{ $fmt($bajas['no_renovado']) }}</div>
+                <div class="text-xs viz-ink-2">{{ $bajas['no_renovaron'] }} {{ $bajas['no_renovaron'] === 1 ? 'servicio' : 'servicios' }}</div>
+            </div>
+            <div class="rounded-lg border border-gray-200 p-3">
+                <div class="text-xs viz-ink-2">Recuperado después de la baja</div>
+                <div class="text-xl font-semibold tabular-nums {{ $bajas['recuperado'] > 0 ? 'text-green-600' : 'viz-ink' }}">{{ $fmt($bajas['recuperado']) }}</div>
+            </div>
+        </div>
+
+        @php($mesesConBajas = collect($bajas['meses'])->filter(fn ($m) => $m['perdida'] > 0 || $m['no_renovado'] > 0 || $m['recuperado'] > 0))
+        @if($mesesConBajas->isNotEmpty())
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-xs viz-ink-2">
+                                <th class="py-1.5 font-medium">Mes</th>
+                                <th class="py-1.5 font-medium text-right">Pérdida</th>
+                                <th class="py-1.5 font-medium text-right">No renovado</th>
+                                <th class="py-1.5 font-medium text-right">Recuperado</th>
+                            </tr>
+                        </thead>
+                        <tbody class="viz-ink tabular-nums">
+                            @foreach($mesesConBajas as $m)
+                                <tr class="border-t border-gray-100">
+                                    <td class="py-1.5 capitalize">{{ $m['etiqueta'] }}</td>
+                                    <td class="py-1.5 text-right {{ $m['perdida'] > 0 ? 'text-red-600 font-semibold' : '' }}">{{ $fmt($m['perdida']) }}</td>
+                                    <td class="py-1.5 text-right">{{ $fmt($m['no_renovado']) }}</td>
+                                    <td class="py-1.5 text-right {{ $m['recuperado'] > 0 ? 'text-green-600' : '' }}">{{ $fmt($m['recuperado']) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-xs viz-ink-2">
+                                <th class="py-1.5 font-medium">Cliente</th>
+                                <th class="py-1.5 font-medium">Baja</th>
+                                <th class="py-1.5 font-medium text-right">Monto</th>
+                            </tr>
+                        </thead>
+                        <tbody class="viz-ink tabular-nums">
+                            @foreach($bajas['detalle'] as $d)
+                                <tr class="border-t border-gray-100">
+                                    <td class="py-1.5 pr-3">
+                                        <a href="{{ route('servicios.show', $d['servicio_id']) }}" class="truncate max-w-xs block hover:text-blue-600" title="{{ $d['razon_social'] }}">{{ $d['razon_social'] }}</a>
+                                        <div class="text-xs viz-ink-2">{{ $d['servicio'] }}{{ $d['modalidad'] === 'adelantado' ? ' · Adelantado' : '' }}</div>
+                                    </td>
+                                    <td class="py-1.5 pr-3 whitespace-nowrap">{{ $d['fecha'] }}</td>
+                                    <td class="py-1.5 text-right whitespace-nowrap">
+                                        @if($d['perdida'] > 0)
+                                            <div class="text-red-600 font-semibold">{{ $fmt($d['perdida']) }} <span class="font-normal text-xs">pérdida</span></div>
+                                        @endif
+                                        @if($d['no_renovado'] > 0)
+                                            <div>{{ $fmt($d['no_renovado']) }} <span class="text-xs viz-ink-2">no renovó</span></div>
+                                        @endif
+                                        @if($d['recuperado'] > 0)
+                                            <div class="text-green-600 text-xs">recuperado {{ $fmt($d['recuperado']) }}</div>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @else
+            <p class="py-4 text-center text-sm viz-ink-2">Sin bajas con pagos pendientes en este periodo. Se registran al usar "Dar de baja" en un servicio.</p>
+        @endif
+    </div>
 </div>
 @endsection

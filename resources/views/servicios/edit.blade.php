@@ -74,6 +74,23 @@
             @enderror
         </div>
 
+        <!-- Modalidad de Cobro -->
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Modalidad de Cobro *</label>
+            <select name="modalidad_cobro" required
+                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                @foreach(\App\Models\ServicioContratado::MODALIDADES as $valor => $nombre)
+                    <option value="{{ $valor }}" {{ old('modalidad_cobro', $servicio->modalidad_cobro) === $valor ? 'selected' : '' }}>
+                        {{ $nombre }} — {{ $valor === 'adelantado' ? 'paga al inicio, por el periodo que va a usar' : 'paga al final, por el periodo ya usado' }}
+                    </option>
+                @endforeach
+            </select>
+            <p class="mt-1 text-xs text-gray-500">Cambiarla no mueve la fecha de vencimiento: revisa que sea la del próximo cobro.</p>
+            @error('modalidad_cobro')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
+
         <!-- Fecha de Vencimiento -->
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Fecha de Vencimiento *</label>
