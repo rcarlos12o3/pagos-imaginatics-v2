@@ -22,15 +22,18 @@ class ServicioContratadoController extends Controller
      */
     public function index(Request $request): View
     {
+        // Primero los activos, luego suspendidos y cancelados; dentro, por vencimiento
         $query = ServicioContratado::with(['cliente', 'catalogoServicio'])
+            ->orderByRaw("CASE estado WHEN 'activo' THEN 0 WHEN 'suspendido' THEN 1 ELSE 2 END")
             ->orderBy('fecha_vencimiento', 'asc');
 
-        // Filtro de búsqueda por RUC o Razón Social
+        // Filtro de búsqueda por RUC, razón social o nombre comercial
         if ($request->filled('buscar')) {
             $buscar = $request->buscar;
             $query->whereHas('cliente', function ($q) use ($buscar) {
                 $q->where('ruc', 'LIKE', "%{$buscar}%")
-                  ->orWhere('razon_social', 'LIKE', "%{$buscar}%");
+                  ->orWhere('razon_social', 'LIKE', "%{$buscar}%")
+                  ->orWhere('nombre_comercial', 'LIKE', "%{$buscar}%");
             });
         }
 
@@ -45,6 +48,10 @@ class ServicioContratadoController extends Controller
 
         if ($request->filled('periodo')) {
             $query->where('periodo_facturacion', $request->periodo);
+        }
+
+        if ($request->filled('modalidad')) {
+            $query->where('modalidad_cobro', $request->modalidad);
         }
 
         $servicios = $query->paginate(20)->withQueryString();
@@ -161,7 +168,14 @@ class ServicioContratadoController extends Controller
                 ->sum('monto')
             : 0;
 
-        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado'));
+        // Últimos pagos aplicados a este servicio
+        $pagos = \App\Models\PagoAplicacion::with('pago')
+            ->where('servicio_contratado_id', $servicio->id)
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get();
+
+        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado', 'pagos'));
     }
 
     /**
@@ -542,17 +556,40 @@ class ServicioContratadoController extends Controller
     /**
      * Obtener estadísticas
      */
+    /**
+     * Indicadores de la cabecera: servicios por estado, ingreso recurrente y cobros vencidos.
+     * Los montos van por moneda (nunca se suman soles con dólares).
+     */
     private function getEstadisticas(): array
     {
-        $stats = DB::table('servicios_contratados')
-            ->selectRaw('
-                COUNT(*) as total_contratos,
-                SUM(CASE WHEN estado = "activo" THEN 1 ELSE 0 END) as activos,
-                SUM(CASE WHEN estado = "suspendido" THEN 1 ELSE 0 END) as suspendidos,
-                SUM(CASE WHEN estado = "cancelado" THEN 1 ELSE 0 END) as cancelados
-            ')
-            ->first();
+        $hoy = Carbon::now('America/Lima')->startOfDay();
+        $todos = ServicioContratado::with('cliente:id,activo')
+            ->get(['id', 'cliente_id', 'estado', 'precio', 'monto_abonado', 'moneda', 'periodo_facturacion', 'modalidad_cobro', 'fecha_vencimiento']);
+        // Como en Reportes y Pagos Pendientes: los servicios de clientes desactivados no se cuentan
+        $activosTodos = $todos->where('estado', 'activo');
+        $activos = $activosTodos->filter(fn ($s) => $s->cliente?->activo);
+        $vencidos = $activos->filter(fn ($s) => $s->fecha_vencimiento && $s->fecha_vencimiento->lt($hoy));
+        $porVencer = $activos->filter(fn ($s) => $s->fecha_vencimiento
+            && $s->fecha_vencimiento->gte($hoy)
+            && $s->fecha_vencimiento->lte($hoy->copy()->addDays(7)));
 
-        return (array) $stats;
+        $porMoneda = fn ($servicios, callable $monto) => $servicios->groupBy('moneda')
+            ->map(fn ($grupo) => round($grupo->sum($monto), 2))
+            ->sortKeys()
+            ->all();
+
+        return [
+            'total' => $todos->count(),
+            'activos' => $activos->count(),
+            'cliente_inactivo' => $activosTodos->count() - $activos->count(),
+            'adelantados' => $activos->where('modalidad_cobro', ServicioContratado::MODALIDAD_ADELANTADO)->count(),
+            'suspendidos' => $todos->where('estado', 'suspendido')->count(),
+            'cancelados' => $todos->where('estado', 'cancelado')->count(),
+            'recurrente' => $porMoneda($activos, fn ($s) => (float) $s->precio
+                / (\App\Services\ReporteFinancieroService::MESES_POR_PERIODO[$s->periodo_facturacion] ?? 1)),
+            'vencidos' => $vencidos->count(),
+            'monto_vencido' => $porMoneda($vencidos, fn ($s) => max(0, (float) $s->precio - (float) $s->monto_abonado)),
+            'por_vencer' => $porVencer->count(),
+        ];
     }
 }

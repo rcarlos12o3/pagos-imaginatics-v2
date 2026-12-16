@@ -2,235 +2,314 @@
 
 @section('title', 'Detalle del Servicio')
 
+@php
+    $dinero = fn ($v) => \App\Models\HistorialPago::simbolo($servicio->moneda) . ' ' . number_format((float) $v, 2);
+    $hoy = \Carbon\Carbon::now('America/Lima')->startOfDay();
+    $dias = $servicio->fecha_vencimiento ? (int) $hoy->diffInDays($servicio->fecha_vencimiento, false) : null;
+    $activo = $servicio->estado === 'activo';
+    $saldo = max(0, (float) $servicio->precio - (float) $servicio->monto_abonado);
+    $periodos = ['mensual' => 'Mensual', 'trimestral' => 'Trimestral', 'semestral' => 'Semestral', 'anual' => 'Anual', 'trienal' => 'Trienal'];
+    $estados = [
+        'activo' => ['Activo', 'bg-green-50 text-green-700 ring-green-600/20'],
+        'suspendido' => ['Suspendido', 'bg-yellow-50 text-yellow-800 ring-yellow-600/20'],
+        'cancelado' => ['Cancelado', 'bg-gray-50 text-gray-600 ring-gray-500/20'],
+    ];
+    [$estadoNombre, $estadoClase] = $estados[$servicio->estado] ?? [ucfirst($servicio->estado), $estados['cancelado'][1]];
+    $abrir = fn ($id) => "document.getElementById('{$id}').classList.remove('hidden')";
+@endphp
+
 @section('actions')
-    <div class="flex gap-2">
-        @if($servicio->estado === 'activo')
-            <button type="button" onclick="abrirModalMigrar()"
-                    class="px-3 py-2 text-white text-sm font-medium rounded-lg"
-                    style="background-color: #6366f1;"
-                    onmouseover="this.style.backgroundColor='#4f46e5'"
-                    onmouseout="this.style.backgroundColor='#6366f1'">
-                🔄 Migrar Plan
-            </button>
-        @endif
-
-        @if($servicio->estado === 'activo')
-            <button type="button" onclick="document.getElementById('suspender-form').classList.toggle('hidden')"
-                    class="px-3 py-2 bg-yellow-600 text-white text-sm font-medium rounded-lg hover:bg-yellow-700">
-                Suspender
-            </button>
-        @endif
-
-        @if($servicio->estado === 'suspendido')
-            <button type="button" onclick="document.getElementById('reactivar-form').classList.toggle('hidden')"
-                    class="px-3 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700">
-                Reactivar
-            </button>
-        @endif
-
-        @if($previaBaja)
-            <button type="button" onclick="document.getElementById('baja-form').classList.remove('hidden')"
-                    class="px-3 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700">
-                Dar de baja
-            </button>
-        @endif
-
-        @if($servicio->baja && ($servicio->baja->monto_perdida > 0 || $servicio->baja->monto_no_renovado > 0))
+    <div class="flex items-center gap-2">
+        @if($servicio->estado !== 'cancelado')
             <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->id]) }}"
-               class="px-3 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700">
+               class="inline-flex items-center px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
+                </svg>
+                Registrar pago
+            </a>
+        @elseif($servicio->baja && ($servicio->baja->monto_perdida > 0 || $servicio->baja->monto_no_renovado > 0))
+            <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->id]) }}"
+               class="inline-flex items-center px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
                 Registrar pago recuperado
             </a>
         @endif
 
         <a href="{{ route('servicios.edit', $servicio) }}"
-           class="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700">
+           class="hidden sm:inline-flex items-center px-3 py-2 border border-gray-300 bg-white text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
+            <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+            </svg>
             Editar
         </a>
 
-        <a href="{{ route('bitacora.index', ['entidad' => 'servicio', 'id' => $servicio->id]) }}"
-           class="px-3 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
-            Historial de cambios
-        </a>
-
-        <a href="{{ route('servicios.index') }}"
-           class="px-3 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
-            Volver
-        </a>
+        <x-menu-acciones>
+            <x-menu-acciones.item href="{{ route('servicios.edit', $servicio) }}" class="sm:hidden"
+                icono="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+                Editar
+            </x-menu-acciones.item>
+            @if($activo)
+                <x-menu-acciones.item onclick="abrirModalMigrar()" color="text-blue-600"
+                    icono="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4">
+                    Migrar plan
+                </x-menu-acciones.item>
+                <x-menu-acciones.item onclick="{{ $abrir('suspender-form') }}" color="text-yellow-600"
+                    icono="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z">
+                    Suspender
+                </x-menu-acciones.item>
+            @endif
+            @if($servicio->estado === 'suspendido')
+                <x-menu-acciones.item onclick="{{ $abrir('reactivar-form') }}" color="text-green-600"
+                    icono="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z">
+                    Reactivar
+                </x-menu-acciones.item>
+            @endif
+            <x-menu-acciones.item href="{{ route('clientes.show', $servicio->cliente_id) }}"
+                icono="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z">
+                Ver cliente
+            </x-menu-acciones.item>
+            <x-menu-acciones.item href="{{ route('bitacora.index', ['entidad' => 'servicio', 'id' => $servicio->id]) }}"
+                icono="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z">
+                Historial de cambios
+            </x-menu-acciones.item>
+            @if($previaBaja)
+                <div class="my-1 border-t border-gray-100"></div>
+                <x-menu-acciones.item onclick="{{ $abrir('baja-form') }}" :peligro="true"
+                    icono="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636">
+                    Dar de baja
+                </x-menu-acciones.item>
+            @endif
+        </x-menu-acciones>
     </div>
 @endsection
 
 @section('content')
 <div class="space-y-6">
-    <!-- Información Principal -->
-    <div class="bg-white shadow-sm rounded-lg p-6">
-        <div class="flex justify-between items-start mb-4">
-            <h2 class="text-xl font-semibold text-gray-900">Información del Servicio</h2>
-            @php
-                $estadoClasses = [
-                    'activo' => 'bg-green-100 text-green-800',
-                    'suspendido' => 'bg-yellow-100 text-yellow-800',
-                    'cancelado' => 'bg-gray-100 text-gray-800',
-                ];
-                $class = $estadoClasses[$servicio->estado] ?? 'bg-gray-100 text-gray-800';
-            @endphp
-            <span class="px-3 py-1 text-sm font-medium rounded-full {{ $class }}">
-                {{ ucfirst($servicio->estado) }}
+    <a href="{{ route('servicios.index') }}" class="inline-flex items-center text-sm text-gray-500 hover:text-gray-700">
+        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+        </svg>
+        Servicios
+    </a>
+
+    <!-- Encabezado -->
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-xl font-semibold text-gray-900">{{ $servicio->catalogoServicio->nombre }}</h1>
+            <p class="text-sm text-gray-500 truncate">
+                <a href="{{ route('clientes.show', $servicio->cliente_id) }}" class="hover:text-blue-600">{{ $servicio->cliente->razon_social }}</a>
+                · RUC {{ $servicio->cliente->ruc }}
+            </p>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $estadoClase }}">{{ $estadoNombre }}</span>
+            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset bg-gray-50 text-gray-700 ring-gray-500/20">{{ $periodos[$servicio->periodo_facturacion] ?? ucfirst($servicio->periodo_facturacion) }}</span>
+            <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $servicio->esAdelantado() ? 'bg-blue-50 text-blue-700 ring-blue-600/20' : 'bg-gray-50 text-gray-700 ring-gray-500/20' }}">
+                {{ $servicio->esAdelantado() ? 'Cobro adelantado' : 'Cobro al vencer' }}
             </span>
         </div>
+    </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-                <h3 class="text-sm font-medium text-gray-500 mb-3">Cliente</h3>
-                <div class="space-y-2">
-                    <div>
-                        <span class="text-sm text-gray-600">Razón Social:</span>
-                        <p class="text-sm font-medium text-gray-900">{{ $servicio->cliente->razon_social }}</p>
-                    </div>
-                    <div>
-                        <span class="text-sm text-gray-600">RUC:</span>
-                        <p class="text-sm font-medium text-gray-900">{{ $servicio->cliente->ruc }}</p>
-                    </div>
-                    <div>
-                        <span class="text-sm text-gray-600">WhatsApp:</span>
-                        <p class="text-sm font-medium text-gray-900">{{ $servicio->cliente->whatsapp }}</p>
-                    </div>
-                </div>
-            </div>
-
-            <div>
-                <h3 class="text-sm font-medium text-gray-500 mb-3">Servicio</h3>
-                <div class="space-y-2">
-                    <div>
-                        <span class="text-sm text-gray-600">Nombre:</span>
-                        <p class="text-sm font-medium text-gray-900">{{ $servicio->catalogoServicio->nombre }}</p>
-                    </div>
-                    <div>
-                        <span class="text-sm text-gray-600">Categoría:</span>
-                        <p class="text-sm font-medium text-gray-900">{{ $servicio->catalogoServicio->categoria }}</p>
-                    </div>
-                    <div>
-                        <span class="text-sm text-gray-600">Descripción:</span>
-                        <p class="text-sm text-gray-900">{{ $servicio->catalogoServicio->descripcion }}</p>
-                    </div>
-                </div>
-            </div>
+    @if($servicio->motivo_suspension && $servicio->estado !== 'activo')
+        <div class="rounded-lg border {{ $servicio->estado === 'cancelado' ? 'border-gray-200 bg-gray-50 text-gray-700' : 'border-yellow-300 bg-yellow-50 text-yellow-800' }} px-4 py-3 text-sm">
+            <strong>{{ $servicio->estado === 'cancelado' ? 'Motivo de la baja' : 'Motivo de la suspensión' }}:</strong> {{ $servicio->motivo_suspension }}
         </div>
-    </div>
-
-    <!-- Detalles de Facturación -->
-    <div class="bg-white shadow-sm rounded-lg p-6">
-        <h3 class="text-lg font-medium text-gray-900 mb-4">Facturación</h3>
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <div>
-                <span class="text-sm text-gray-600">Precio:</span>
-                <p class="text-lg font-bold text-gray-900">{{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }}</p>
-            </div>
-            <div>
-                <span class="text-sm text-gray-600">Periodo:</span>
-                <p class="text-sm font-medium text-gray-900">{{ ucfirst($servicio->periodo_facturacion) }}</p>
-            </div>
-            <div>
-                <span class="text-sm text-gray-600">Modalidad de cobro:</span>
-                <p class="text-sm font-medium text-gray-900">
-                    {{ $servicio->modalidad_nombre }}
-                    <span class="block text-xs font-normal text-gray-500">{{ $servicio->esAdelantado() ? 'Paga al inicio del periodo' : 'Paga al final del periodo' }}</span>
-                </p>
-            </div>
-            <div>
-                <span class="text-sm text-gray-600">Auto Renovación:</span>
-                <p class="text-sm font-medium text-gray-900">{{ $servicio->auto_renovacion ? 'Sí' : 'No' }}</p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Fechas -->
-    <div class="bg-white shadow-sm rounded-lg p-6">
-        <h3 class="text-lg font-medium text-gray-900 mb-4">Fechas</h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div>
-                <span class="text-sm text-gray-600">Fecha de Inicio:</span>
-                <p class="text-sm font-medium text-gray-900">{{ $servicio->fecha_inicio->format('d/m/Y') }}</p>
-            </div>
-            <div>
-                <span class="text-sm text-gray-600">{{ $servicio->esperaPrimerPago() ? 'Primer pago (al iniciar):' : 'Fecha de Vencimiento:' }}</span>
-                <p class="text-sm font-medium text-gray-900">{{ $servicio->fecha_vencimiento->format('d/m/Y') }}</p>
-                @if($servicio->esperaPrimerPago())
-                    <p class="text-xs text-gray-500">Al pagarlo queda cubierto hasta el {{ \Carbon\Carbon::parse(\App\Services\PagoService::finPrimerPeriodo($servicio->fecha_inicio->format('Y-m-d'), $servicio->periodo_facturacion))->format('d/m/Y') }}</p>
-                @endif
-            </div>
-            @if($servicio->fecha_ultima_factura)
-            <div>
-                <span class="text-sm text-gray-600">Última Factura:</span>
-                <p class="text-sm font-medium text-gray-900">{{ $servicio->fecha_ultima_factura->format('d/m/Y') }}</p>
-            </div>
-            @endif
-        </div>
-    </div>
-
-    <!-- Notas -->
-    @if($servicio->notas)
-    <div class="bg-white shadow-sm rounded-lg p-6">
-        <h3 class="text-lg font-medium text-gray-900 mb-2">Notas</h3>
-        <p class="text-sm text-gray-700">{{ $servicio->notas }}</p>
-    </div>
     @endif
+
+    <!-- Indicadores -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500">Precio</p>
+            <p class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ $dinero($servicio->precio) }}</p>
+            <p class="mt-1 text-xs text-gray-500">
+                por periodo {{ strtolower($periodos[$servicio->periodo_facturacion] ?? $servicio->periodo_facturacion) }}
+                · {{ $servicio->esAdelantado() ? 'paga al inicio' : 'paga al final' }}
+            </p>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500">{{ $servicio->esperaPrimerPago() ? 'Primer pago' : 'Próximo cobro' }}</p>
+            <p class="mt-1 text-2xl font-semibold tabular-nums {{ $activo && $dias !== null && $dias < 0 ? 'text-red-700' : 'text-gray-900' }}">
+                {{ $servicio->fecha_vencimiento?->format('d/m/Y') ?? '—' }}
+            </p>
+            <p class="mt-1 text-xs text-gray-500">
+                @if(!$activo)
+                    Servicio {{ strtolower($estadoNombre) }}: no se cobra
+                @elseif($dias === null)
+                    Sin fecha de vencimiento
+                @elseif($dias < 0)
+                    <span class="font-semibold" style="color: #b42324">Vencido hace {{ abs($dias) }} {{ abs($dias) === 1 ? 'día' : 'días' }}</span>
+                @elseif($dias === 0)
+                    Vence hoy
+                @else
+                    Vence en {{ $dias }} {{ $dias === 1 ? 'día' : 'días' }}
+                @endif
+                @if($servicio->esperaPrimerPago())
+                    · al pagarlo, cubierto hasta el {{ \Carbon\Carbon::parse(\App\Services\PagoService::finPrimerPeriodo($servicio->fecha_inicio->format('Y-m-d'), $servicio->periodo_facturacion))->format('d/m/Y') }}
+                @endif
+            </p>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500">Saldo del periodo</p>
+            <p class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ $dinero($saldo) }}</p>
+            <p class="mt-1 text-xs text-gray-500">
+                {{ (float) $servicio->monto_abonado > 0 ? 'Abonado ' . $dinero($servicio->monto_abonado) . ' de ' . $dinero($servicio->precio) : 'Sin abonos parciales' }}
+            </p>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <p class="text-sm text-gray-500">Inicio del servicio</p>
+            <p class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ $servicio->fecha_inicio?->format('d/m/Y') ?? '—' }}</p>
+            <p class="mt-1 text-xs text-gray-500">
+                {{ $servicio->auto_renovacion ? 'Se renueva solo' : 'Sin renovación automática' }}
+                @if($servicio->fecha_ultima_factura)
+                    · último pago {{ $servicio->fecha_ultima_factura->format('d/m/Y') }}
+                @endif
+            </p>
+        </div>
+    </div>
 
     <!-- Baja -->
     @if($servicio->baja)
         @php($b = $servicio->baja)
-        @php($sim = \App\Models\HistorialPago::simbolo($b->moneda))
-        <div class="bg-white shadow-sm rounded-lg p-6">
-            <h3 class="text-lg font-medium text-gray-900 mb-4">Baja del {{ $b->fecha_baja->format('d/m/Y') }}</h3>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div>
-                    <span class="text-sm text-gray-600">Se fue debiendo (pérdida):</span>
-                    <p class="text-lg font-bold {{ $b->monto_perdida > 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $sim }} {{ number_format((float) $b->monto_perdida, 2) }}</p>
-                    <p class="text-xs text-gray-500">{{ $b->periodos_perdida }} {{ $b->periodos_perdida === 1 ? 'periodo usado sin pagar' : 'periodos usados sin pagar' }}</p>
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <div class="text-sm font-semibold text-gray-900">Baja del {{ $b->fecha_baja->format('d/m/Y') }}</div>
+            <div class="text-xs text-gray-500 mt-0.5 mb-4">
+                Lo que quedó sin pagar al darlo de baja{{ $b->debe_desde ? ', debía desde el ' . $b->debe_desde->format('d/m/Y') : '' }}.
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="rounded-lg border border-gray-200 p-3">
+                    <div class="text-xs text-gray-500">Se fue debiendo (pérdida)</div>
+                    <div class="text-xl font-semibold tabular-nums {{ $b->monto_perdida > 0 ? 'text-red-700' : 'text-gray-900' }}">{{ $dinero($b->monto_perdida) }}</div>
+                    <div class="text-xs text-gray-500">{{ $b->periodos_perdida }} {{ $b->periodos_perdida === 1 ? 'periodo usado' : 'periodos usados' }} sin pagar</div>
                 </div>
-                <div>
-                    <span class="text-sm text-gray-600">No renovó:</span>
-                    <p class="text-lg font-bold text-gray-900">{{ $sim }} {{ number_format((float) $b->monto_no_renovado, 2) }}</p>
-                    <p class="text-xs text-gray-500">No es pérdida: el periodo no se usó</p>
+                <div class="rounded-lg border border-gray-200 p-3">
+                    <div class="text-xs text-gray-500">No renovó</div>
+                    <div class="text-xl font-semibold tabular-nums text-gray-900">{{ $dinero($b->monto_no_renovado) }}</div>
+                    <div class="text-xs text-gray-500">No es pérdida: el periodo no se usó</div>
                 </div>
-                <div>
-                    <span class="text-sm text-gray-600">Recuperado después de la baja:</span>
-                    <p class="text-lg font-bold {{ $recuperado > 0 ? 'text-green-600' : 'text-gray-900' }}">{{ $sim }} {{ number_format($recuperado, 2) }}</p>
-                    @if($b->debe_desde)
-                        <p class="text-xs text-gray-500">Debía desde el {{ $b->debe_desde->format('d/m/Y') }}</p>
-                    @endif
+                <div class="rounded-lg border border-gray-200 p-3">
+                    <div class="text-xs text-gray-500">Recuperado después de la baja</div>
+                    <div class="text-xl font-semibold tabular-nums {{ $recuperado > 0 ? 'text-green-700' : 'text-gray-900' }}">{{ $dinero($recuperado) }}</div>
                 </div>
             </div>
         </div>
     @endif
 
-    <!-- Motivo de Suspensión -->
-    @if($servicio->motivo_suspension)
-    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-        <h3 class="text-sm font-medium text-yellow-800 mb-1">Motivo de {{ $servicio->estado === 'cancelado' ? 'Cancelación' : 'Suspensión' }}</h3>
-        <p class="text-sm text-yellow-700">{{ $servicio->motivo_suspension }}</p>
-    </div>
-    @endif
-
-    <!-- Historial de Envíos -->
-    @if($servicio->envios->count() > 0)
-    <div class="bg-white shadow-sm rounded-lg p-6">
-        <h3 class="text-lg font-medium text-gray-900 mb-4">Historial de Envíos</h3>
-        <div class="space-y-3">
-            @foreach($servicio->envios->take(10) as $envio)
-                <div class="flex justify-between items-center p-3 bg-gray-50 rounded">
-                    <div>
-                        <p class="text-sm font-medium text-gray-900">{{ $envio->tipo_envio_nombre }}</p>
-                        <p class="text-xs text-gray-500">{{ $envio->fecha_envio->format('d/m/Y H:i') }}</p>
-                    </div>
-                    <span class="px-2 py-1 text-xs font-medium rounded {{ $envio->estado_badge_class }}">
-                        {{ $envio->estado_nombre }}
-                    </span>
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <!-- Pagos -->
+        <div class="bg-white rounded-lg shadow-sm p-5 xl:col-span-2">
+            <div class="flex items-baseline justify-between mb-3">
+                <div>
+                    <div class="text-sm font-semibold text-gray-900">Pagos de este servicio</div>
+                    <div class="text-xs text-gray-500 mt-0.5">{{ $pagos->isEmpty() ? 'Desde que se registra el detalle de cada pago' : 'Últimos ' . $pagos->count() . ', con el vencimiento que movió cada uno' }}</div>
                 </div>
-            @endforeach
+                <a href="{{ route('pagos.index') }}" class="text-xs text-blue-600 hover:text-blue-800">Ir a Gestión de Pagos →</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-xs text-gray-500">
+                            <th class="py-1.5 font-medium">Fecha</th>
+                            <th class="py-1.5 font-medium">Pago</th>
+                            <th class="py-1.5 font-medium text-right">Monto</th>
+                            <th class="py-1.5 font-medium text-right">Vencimiento</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-gray-900 tabular-nums">
+                        @forelse($pagos as $a)
+                            @php($anulado = $a->pago?->estaAnulado())
+                            <tr class="border-t border-gray-100 {{ $anulado ? 'text-gray-400 line-through' : '' }}">
+                                <td class="py-1.5 pr-3 whitespace-nowrap">{{ $a->pago?->fecha_pago?->format('d/m/Y') ?? '—' }}</td>
+                                <td class="py-1.5 pr-3 whitespace-nowrap">
+                                    #{{ $a->pago_id }} · {{ ucfirst($a->pago->metodo_pago ?? '') }}
+                                    @if($anulado)
+                                        <span class="no-underline text-xs text-red-600">(anulado)</span>
+                                    @endif
+                                </td>
+                                <td class="py-1.5 text-right whitespace-nowrap">{{ $dinero($a->monto) }}</td>
+                                <td class="py-1.5 text-right whitespace-nowrap text-xs text-gray-500">
+                                    @if($a->periodos_renovados > 0)
+                                        {{ $a->fecha_vencimiento_anterior?->format('d/m/Y') }} → {{ $a->fecha_vencimiento_nueva?->format('d/m/Y') }}
+                                    @else
+                                        Abono parcial
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="4" class="py-6 text-center text-gray-500">Aún no hay pagos registrados para este servicio</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Cliente y servicio -->
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <div class="text-sm font-semibold text-gray-900 mb-3">Datos</div>
+            <dl class="space-y-3 text-sm">
+                <div>
+                    <dt class="text-xs text-gray-500">Cliente</dt>
+                    <dd class="text-gray-900">
+                        <a href="{{ route('clientes.show', $servicio->cliente_id) }}" class="hover:text-blue-600">{{ $servicio->cliente->razon_social }}</a>
+                    </dd>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <dt class="text-xs text-gray-500">RUC</dt>
+                        <dd class="text-gray-900 tabular-nums">{{ $servicio->cliente->ruc }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-gray-500">WhatsApp</dt>
+                        <dd class="text-gray-900 tabular-nums">{{ $servicio->cliente->whatsapp ?: '—' }}</dd>
+                    </div>
+                </div>
+                <div class="border-t border-gray-100 pt-3">
+                    <dt class="text-xs text-gray-500">Servicio</dt>
+                    <dd class="text-gray-900">{{ $servicio->catalogoServicio->nombre }}</dd>
+                    @if($servicio->catalogoServicio->categoria)
+                        <dd class="text-xs text-gray-500">{{ $servicio->catalogoServicio->categoria }}</dd>
+                    @endif
+                </div>
+                @if($servicio->catalogoServicio->descripcion)
+                    <div>
+                        <dt class="text-xs text-gray-500">Descripción</dt>
+                        <dd class="text-gray-700">{{ $servicio->catalogoServicio->descripcion }}</dd>
+                    </div>
+                @endif
+                @if($servicio->notas)
+                    <div class="border-t border-gray-100 pt-3">
+                        <dt class="text-xs text-gray-500">Notas</dt>
+                        <dd class="text-gray-700 whitespace-pre-line">{{ $servicio->notas }}</dd>
+                    </div>
+                @endif
+            </dl>
         </div>
     </div>
+
+    <!-- Historial de envíos -->
+    @if($servicio->envios->count() > 0)
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <div class="text-sm font-semibold text-gray-900">Órdenes de pago enviadas</div>
+            <div class="text-xs text-gray-500 mt-0.5 mb-3">Últimos {{ min(10, $servicio->envios->count()) }} envíos por WhatsApp</div>
+            <table class="w-full text-sm">
+                <tbody class="text-gray-900">
+                    @foreach($servicio->envios->sortByDesc('fecha_envio')->take(10) as $envio)
+                        <tr class="border-t border-gray-100">
+                            <td class="py-1.5 pr-3">{{ $envio->tipo_envio_nombre }}</td>
+                            <td class="py-1.5 pr-3 text-gray-500 tabular-nums whitespace-nowrap">{{ $envio->fecha_envio?->format('d/m/Y H:i') }}</td>
+                            <td class="py-1.5 text-right">
+                                <span class="px-2 py-0.5 text-xs font-medium rounded-full {{ $envio->estado_badge_class }}">{{ $envio->estado_nombre }}</span>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
     @endif
 </div>
+
 
 @if($previaBaja)
 @php($sim = \App\Models\HistorialPago::simbolo($servicio->moneda))
@@ -277,7 +356,7 @@
 @endif
 
 <!-- Formulario Suspender (oculto) -->
-<div id="suspender-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50">
+<div id="suspender-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-lg p-6 max-w-md w-full">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Suspender Servicio</h3>
         <form action="{{ route('servicios.suspender', $servicio) }}" method="POST">
@@ -293,7 +372,7 @@
                     Cancelar
                 </button>
                 <button type="submit"
-                        class="px-4 py-2 bg-yellow-600 text-white rounded-md text-sm font-medium hover:bg-yellow-700">
+                        class="px-4 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-700">
                     Suspender
                 </button>
             </div>
@@ -302,7 +381,7 @@
 </div>
 
 <!-- Formulario Reactivar (oculto) -->
-<div id="reactivar-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50">
+<div id="reactivar-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-lg p-6 max-w-md w-full">
         <h3 class="text-lg font-medium text-gray-900 mb-4">Reactivar Servicio</h3>
         <form action="{{ route('servicios.reactivar', $servicio) }}" method="POST">
@@ -318,7 +397,7 @@
                     Cancelar
                 </button>
                 <button type="submit"
-                        class="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700">
+                        class="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700">
                     Reactivar
                 </button>
             </div>
@@ -339,10 +418,10 @@
             </button>
         </div>
             <!-- Información del servicio actual -->
-            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-                <h4 class="text-sm font-medium text-blue-900 mb-2">Servicio Actual</h4>
-                <p class="text-sm text-blue-800">{{ $servicio->catalogoServicio->nombre }}</p>
-                <p class="text-xs text-blue-600 mt-1">{{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }} - {{ ucfirst($servicio->periodo_facturacion) }}</p>
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
+                <h4 class="text-xs font-medium text-gray-500 mb-1">Servicio actual</h4>
+                <p class="text-sm font-medium text-gray-900">{{ $servicio->catalogoServicio->nombre }}</p>
+                <p class="text-xs text-gray-500 mt-1">{{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }} - {{ ucfirst($servicio->periodo_facturacion) }}</p>
             </div>
 
         <form action="{{ route('servicios.migrar-plan', $servicio) }}" method="POST" id="form-migrar">
@@ -383,14 +462,14 @@
                     <strong>Importante:</strong> Esta es la fecha hasta la cual el cliente estará cubierto después de pagar.
                     El sistema enviará la orden de pago automáticamente según la periodicidad del nuevo plan.
                 </p>
-                <p class="mt-1 text-xs text-blue-600" id="fecha-sugerencia"></p>
+                <p class="mt-1 text-xs text-gray-600" id="fecha-sugerencia"></p>
             </div>
 
             <!-- Generar orden de pago ahora -->
             <div class="mb-4">
                 <label class="flex items-start">
                     <input type="checkbox" name="generar_orden_inmediata" id="generar_orden_inmediata" value="1" checked
-                           class="mt-1 rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                           class="mt-1 rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500">
                     <span class="ml-2">
                         <span class="text-sm font-medium text-gray-700">Generar orden de pago inmediatamente</span>
                         <span class="block text-xs text-gray-500 mt-1">
@@ -426,10 +505,7 @@
                     Cancelar
                 </button>
                 <button type="submit"
-                        class="px-4 py-2 text-white rounded-md text-sm font-medium"
-                        style="background-color: #6366f1;"
-                        onmouseover="this.style.backgroundColor='#4f46e5'"
-                        onmouseout="this.style.backgroundColor='#6366f1'">
+                        class="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700">
                     Migrar Plan
                 </button>
             </div>
