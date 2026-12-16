@@ -91,6 +91,22 @@
             @enderror
         </div>
 
+        <!-- App aliada que corta el servicio -->
+        <div>
+            <label for="app_aliada_id" class="block text-sm font-medium text-gray-700 mb-1">Corte automático en app aliada</label>
+            <select id="app_aliada_id" name="app_aliada_id"
+                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                <option value="">Ninguna — este servicio no se corta en otra app</option>
+                @foreach($appsAliadas as $app)
+                    <option value="{{ $app->id }}" @selected((string) old('app_aliada_id', $servicio->app_aliada_id) === (string) $app->id)>{{ $app->nombre }}{{ isset($app->activo) && !$app->activo ? ' (desactivada)' : '' }}</option>
+                @endforeach
+            </select>
+            <p class="mt-1 text-xs text-gray-500">La app recibe el estado de este servicio: avisa 3 días antes, y corta a los {{ \App\Services\Aliados\EstadoAcceso::GRACIA['vencido'] }} días de vencido (al vencer) o a los {{ \App\Services\Aliados\EstadoAcceso::GRACIA['adelantado'] }} días (adelantado).</p>
+            @error('app_aliada_id')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
+
         <!-- Fecha de Vencimiento -->
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Fecha de Vencimiento *</label>

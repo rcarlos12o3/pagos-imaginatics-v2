@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Models\Usuario;
 use Illuminate\Http\Request;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passkeys\Contracts\PasskeyUser;
@@ -30,6 +32,18 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        // API de apps aliadas: 60 consultas por minuto por app
+        RateLimiter::for('aliados', function (Request $request) {
+            $app = $request->attributes->get('app_aliada');
+
+            return Limit::perMinute(60)
+                ->by('aliado:' . ($app?->id ?? $request->ip()))
+                ->response(fn ($request, array $headers) => response()->json([
+                    'error' => 'demasiadas_consultas',
+                    'mensaje' => 'Se pasó el límite de 60 consultas por minuto. Espera y vuelve a intentar.',
+                ], 429, $headers, JSON_UNESCAPED_UNICODE));
+        });
 
         // Passkeys (Face ID / huella): el usuario es App\Models\Usuario
         Passkeys::useUserModel(Usuario::class);

@@ -123,6 +123,38 @@
             </div>
         </div>
 
+        <!-- Apps aliadas -->
+        <div class="bg-white rounded-lg shadow-sm p-5 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <div class="text-sm font-semibold text-gray-900">Apps aliadas</div>
+                    <div class="text-xs text-gray-500 mt-0.5">Sistemas que cortan o habilitan el servicio según los pagos registrados aquí.</div>
+                </div>
+                <a href="{{ route('aliados.index') }}"
+                   class="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 text-gray-700 bg-white hover:bg-gray-50">
+                    Administrar apps
+                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </a>
+            </div>
+            <p class="text-sm text-gray-700">
+                @forelse($appsAliadas as $app)
+                    {{ $app->nombre }}{{ $app->activo ? '' : ' (desactivada)' }}{{ !$loop->last ? ' · ' : '' }}
+                @empty
+                    <span class="text-gray-500">Todavía no hay apps registradas.</span>
+                @endforelse
+            </p>
+            <div class="sm:w-1/2">
+                <label for="contacto_whatsapp_aliados" class="block text-sm font-medium text-gray-700 mb-1">WhatsApp de contacto</label>
+                <input type="text" id="contacto_whatsapp_aliados" name="contacto_whatsapp_aliados" inputmode="tel"
+                       value="{{ old('contacto_whatsapp_aliados', $contactoAliados) }}" placeholder="51989613295"
+                       class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                <p class="mt-1 text-xs text-gray-500">Las apps lo muestran al cliente con el servicio cortado. Con código de país, sin espacios.</p>
+                @error('contacto_whatsapp_aliados')
+                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+        </div>
+
         <div class="flex items-center justify-between gap-3">
             <a href="{{ route('bitacora.index', ['entidad' => 'configuracion']) }}" class="text-sm text-gray-500 hover:text-gray-700">Ver cambios anteriores</a>
             <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">

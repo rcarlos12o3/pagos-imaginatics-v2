@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Services\Aliados\SincronizadorCuentas;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -33,6 +34,22 @@ class ServicioContratado extends Model
         'modalidad_cobro' => self::MODALIDAD_VENCIDO,
     ];
 
+    protected static function booted(): void
+    {
+        // Cada cambio (pago, edición, suspensión, baja, cambio de app) se informa a la app aliada
+        // que lo controla, y a la anterior si se cambió de app.
+        $informar = function (ServicioContratado $servicio) {
+            foreach (array_unique(array_filter([$servicio->getOriginal('app_aliada_id'), $servicio->app_aliada_id])) as $appId) {
+                foreach (array_unique(array_filter([$servicio->getOriginal('cliente_id'), $servicio->cliente_id])) as $clienteId) {
+                    SincronizadorCuentas::programar((int) $appId, (int) $clienteId);
+                }
+            }
+        };
+
+        static::saved($informar);
+        static::deleted($informar);
+    }
+
     protected $fillable = [
         'cliente_id',
         'servicio_id',
@@ -41,6 +58,10 @@ class ServicioContratado extends Model
         'moneda',
         'periodo_facturacion',
         'modalidad_cobro',
+        'app_aliada_id',
+        'prorroga_hasta',
+        'prorroga_vencimiento',
+        'prorroga_pago_id',
         'fecha_inicio',
         'fecha_vencimiento',
         'fecha_ultima_factura',
@@ -60,6 +81,8 @@ class ServicioContratado extends Model
         'fecha_vencimiento' => 'date',
         'fecha_ultima_factura' => 'date',
         'fecha_proximo_pago' => 'date',
+        'prorroga_hasta' => 'date',
+        'prorroga_vencimiento' => 'date',
         'auto_renovacion' => 'boolean',
         'configuracion' => 'array',
         'fecha_creacion' => 'datetime',
@@ -88,6 +111,14 @@ class ServicioContratado extends Model
     public function envios(): HasMany
     {
         return $this->hasMany(EnvioWhatsapp::class, 'servicio_contratado_id');
+    }
+
+    /**
+     * App aliada que corta este servicio (null: no se corta en ninguna app)
+     */
+    public function appAliada(): BelongsTo
+    {
+        return $this->belongsTo(AppAliada::class, 'app_aliada_id');
     }
 
     /**

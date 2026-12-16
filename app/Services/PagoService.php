@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\HistorialPago;
 use App\Models\PagoAplicacion;
 use App\Models\ServicioContratado;
+use App\Services\Aliados\EstadoAcceso;
 use App\Support\Bitacora;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -131,6 +132,12 @@ class PagoService
                 $servicio->monto_abonado = $aplicacion->monto_abonado_anterior;
                 $servicio->fecha_vencimiento = $aplicacion->fecha_vencimiento_anterior;
                 $servicio->fecha_ultima_factura = $aplicacion->fecha_ultima_factura_anterior;
+                if ((int) $servicio->prorroga_pago_id === (int) $pago->id) {
+                    // La prórroga la dio este abono: se va con él
+                    $servicio->prorroga_hasta = null;
+                    $servicio->prorroga_vencimiento = null;
+                    $servicio->prorroga_pago_id = null;
+                }
                 Bitacora::conContexto("Por la anulación del pago #{$pago->id}", fn () => $servicio->save());
             }
 
@@ -308,6 +315,7 @@ class PagoService
         $servicio->monto_abonado = self::aDecimal($abono);
         $servicio->fecha_vencimiento = $fecha;
         $servicio->fecha_ultima_factura = $fechaPago;
+        $this->darProrrogaPorAbono($pago, $servicio, $periodos, $abono, $fechaAnterior, $fechaPago);
         $servicio->save();
 
         PagoAplicacion::create([
@@ -321,6 +329,28 @@ class PagoService
             'fecha_ultima_factura_anterior' => $ultimaFacturaAnterior,
             'periodos_renovados' => $periodos,
         ]);
+    }
+
+    /**
+     * Pago parcial de un servicio ya vencido: el saldo recibe una fecha límite nueva (fecha del abono
+     * + los días de gracia), lo que reactiva el acceso en la app aliada. Una sola vez por vencimiento.
+     * Se cuenta desde el día en que se registra si es posterior, para no perjudicar un registro tardío.
+     */
+    private function darProrrogaPorAbono(HistorialPago $pago, ServicioContratado $servicio, int $periodos, int $abono, ?string $vencimiento, string $fechaPago): void
+    {
+        if ($periodos > 0 || $abono <= 0 || $vencimiento === null || $vencimiento >= $fechaPago) {
+            return;
+        }
+
+        if ($servicio->prorroga_vencimiento?->format('Y-m-d') === $vencimiento) {
+            return; // ya usó la prórroga de este periodo
+        }
+
+        $desde = max($fechaPago, now(EstadoAcceso::ZONA)->format('Y-m-d'));
+
+        $servicio->prorroga_hasta = Carbon::parse($desde)->addDays(EstadoAcceso::diasGracia($servicio))->format('Y-m-d');
+        $servicio->prorroga_vencimiento = $vencimiento;
+        $servicio->prorroga_pago_id = $pago->id;
     }
 
     private function nombreServicio(ServicioContratado $servicio): string

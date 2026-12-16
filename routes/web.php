@@ -13,6 +13,7 @@ use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RucController;
 use App\Http\Controllers\ServicioContratadoController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\AliadosController;
 use App\Http\Controllers\ConfiguracionController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,13 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/configuracion', [ConfiguracionController::class, 'update'])->name('configuracion.update');
         Route::post('/configuracion/probar-whatsapp', [ConfiguracionController::class, 'probarWhatsapp'])
             ->middleware('throttle:10,1')->name('configuracion.probar-whatsapp');
+
+        // Apps aliadas (llaves de API y avisos)
+        Route::get('/aliados', [AliadosController::class, 'index'])->name('aliados.index');
+        Route::post('/aliados', [AliadosController::class, 'store'])->name('aliados.store');
+        Route::put('/aliados/{app}', [AliadosController::class, 'update'])->name('aliados.update');
+        Route::post('/aliados/{app}/regenerar', [AliadosController::class, 'regenerar'])->name('aliados.regenerar');
+        Route::post('/aliados/avisos/{evento}/reintentar', [AliadosController::class, 'reintentar'])->name('aliados.reintentar');
     });
 
     Route::get('/primera-vez', [AuthController::class, 'showPrimeraVez'])->name('auth.primera-vez');
@@ -80,6 +88,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/servicios/{servicio}/suspender', [ServicioContratadoController::class, 'suspender'])->name('servicios.suspender');
     Route::post('/servicios/{servicio}/reactivar', [ServicioContratadoController::class, 'reactivar'])->name('servicios.reactivar');
     Route::post('/servicios/{servicio}/migrar-plan', [ServicioContratadoController::class, 'migrarPlan'])->name('servicios.migrar-plan');
+    Route::post('/servicios/{servicio}/prorroga', [ServicioContratadoController::class, 'prorroga'])->name('servicios.prorroga');
 
     // API Servicios
     Route::get('/api/servicios/cliente', [ServicioContratadoController::class, 'serviciosCliente'])->name('servicios.cliente');

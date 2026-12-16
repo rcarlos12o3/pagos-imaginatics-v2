@@ -28,12 +28,16 @@ class Bitacora
         'servicios.reactivar' => 'Reactivar servicio',
         'servicios.destroy' => 'Eliminar servicio',
         'servicios.migrar-plan' => 'Migrar plan',
+        'servicios.prorroga' => 'Dar prórroga',
         'pagos.store' => 'Registrar pago',
         'pagos.update' => 'Editar pago',
         'pagos.anular' => 'Anular pago',
         'perfil.update' => 'Mi perfil',
         'perfil.clave' => 'Cambiar contraseña',
         'configuracion.update' => 'Configuración',
+        'aliados.store' => 'Nueva app aliada',
+        'aliados.update' => 'Editar app aliada',
+        'aliados.regenerar' => 'Regenerar credenciales de app aliada',
     ];
 
     /**

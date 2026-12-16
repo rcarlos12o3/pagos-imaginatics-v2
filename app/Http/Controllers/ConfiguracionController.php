@@ -12,7 +12,8 @@ use Illuminate\View\View;
 use Throwable;
 
 /**
- * Configuración del sistema: conexión de WhatsApp (Evolution API) y token de consulta RUC.
+ * Configuración del sistema: conexión de WhatsApp (Evolution API), token de consulta RUC y
+ * WhatsApp de contacto que muestran las apps aliadas.
  * Protegida con confirmación de contraseña. Los secretos nunca se muestran completos:
  * si el campo se deja vacío, se mantiene el valor guardado.
  */
@@ -25,6 +26,8 @@ class ConfiguracionController extends Controller
             'instancia' => Configuracion::valor(Configuracion::WHATSAPP_INSTANCIA),
             'tokenWhatsapp' => Configuracion::enmascarar(Configuracion::valor(Configuracion::WHATSAPP_TOKEN)),
             'tokenRuc' => Configuracion::enmascarar(Configuracion::valor(Configuracion::RUC_TOKEN)),
+            'contactoAliados' => Configuracion::valor(Configuracion::CONTACTO_ALIADOS),
+            'appsAliadas' => \App\Models\AppAliada::orderBy('nombre')->get(['id', 'nombre', 'activo']),
         ]);
     }
 
@@ -35,14 +38,19 @@ class ConfiguracionController extends Controller
             'instancia_whatsapp' => 'required|string|max:100',
             'token_whatsapp' => 'nullable|string|max:255',
             'token_ruc' => 'nullable|string|max:255',
+            'contacto_whatsapp_aliados' => ['nullable', 'regex:/^\+?[0-9 ]{9,20}$/'],
         ], [
             'api_url_whatsapp.url' => 'La URL debe empezar con http:// o https://',
+            'contacto_whatsapp_aliados.regex' => 'Escribe solo el número con su código de país, por ejemplo 51989613295.',
         ]);
 
         $valores = [
             Configuracion::WHATSAPP_URL => rtrim(trim($datos['api_url_whatsapp']), '/'),
             Configuracion::WHATSAPP_INSTANCIA => trim($datos['instancia_whatsapp']),
         ];
+        if (filled($datos['contacto_whatsapp_aliados'] ?? null)) {
+            $valores[Configuracion::CONTACTO_ALIADOS] = preg_replace('/\D/', '', $datos['contacto_whatsapp_aliados']);
+        }
         // Secretos: solo si se escribió uno nuevo
         foreach ([Configuracion::WHATSAPP_TOKEN, Configuracion::RUC_TOKEN] as $clave) {
             if (filled($datos[$clave] ?? null)) {

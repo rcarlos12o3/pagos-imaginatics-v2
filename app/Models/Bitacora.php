@@ -35,6 +35,7 @@ class Bitacora extends Model
         'catalogo' => 'Plan del catálogo',
         'usuario' => 'Perfil',
         'configuracion' => 'Configuración',
+        'app_aliada' => 'App aliada',
     ];
 
     /** URL del registro afectado, si todavía existe una pantalla para verlo */
@@ -49,6 +50,7 @@ class Bitacora extends Model
             'servicio' => route('servicios.show', $this->entidad_id),
             'usuario' => route('perfil.index'),
             'configuracion' => route('configuracion.index'),
+            'app_aliada' => route('aliados.index'),
             default => null,
         };
     }

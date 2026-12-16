@@ -170,6 +170,65 @@
         </div>
     </div>
 
+    <!-- Acceso en la app aliada -->
+    @if($acceso)
+        @php
+            $fechaTxt = fn ($f) => $f ? \Carbon\Carbon::parse($f)->format('d/m/Y') : '—';
+            $hora = \App\Services\Aliados\EstadoAcceso::HORA_CORTE . ':00';
+            $chip = [
+                'al_dia' => 'bg-green-50 text-green-700 ring-green-600/20',
+                'por_vencer' => 'bg-yellow-50 text-yellow-800 ring-yellow-600/20',
+                'vencido' => 'bg-orange-50 text-orange-700 ring-orange-600/20',
+                'cortado' => 'bg-red-50 text-red-700 ring-red-600/20',
+                'baja' => 'bg-gray-50 text-gray-600 ring-gray-500/20',
+            ][$acceso['estado']];
+            $puedeProrroga = $servicio->estado === 'activo' && in_array($acceso['estado'], ['por_vencer', 'vencido', 'cortado'], true);
+        @endphp
+        <div class="bg-white rounded-lg shadow-sm p-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-semibold text-gray-900">Acceso en {{ $acceso['app']->nombre }}</span>
+                        <span class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ring-1 ring-inset {{ $chip }}">{{ \App\Services\Aliados\EstadoAcceso::NOMBRES[$acceso['estado']] }}</span>
+                        <span class="text-xs text-gray-500">{{ $acceso['acceso'] === 'permitido' ? 'Puede usar el servicio' : 'Acceso bloqueado' }}</span>
+                    </div>
+                    <p class="mt-1 text-sm text-gray-700">
+                        @switch($acceso['estado'])
+                            @case('al_dia')
+                                La cinta de aviso aparece desde el {{ $fechaTxt($servicio->fecha_vencimiento?->copy()->subDays(\App\Services\Aliados\EstadoAcceso::DIAS_AVISO)) }}.
+                                @break
+                            @case('por_vencer')
+                                {{ $acceso['dias_para_vencer'] === 0 ? 'Vence hoy' : 'Vence el ' . $fechaTxt($acceso['fecha_vencimiento']) }}; el cliente ya ve la cinta. Si no paga, se corta el {{ $fechaTxt($acceso['fecha_corte']) }} a las {{ $hora }}.
+                                @break
+                            @case('vencido')
+                                Lleva {{ $acceso['dias_vencido'] }} {{ $acceso['dias_vencido'] === 1 ? 'día' : 'días' }} vencido. Se corta el <strong>{{ $fechaTxt($acceso['fecha_corte']) }} a las {{ $hora }}</strong>{{ $acceso['prorroga'] ? ($servicio->prorroga_pago_id ? ', por la prórroga del abono' : ', por la prórroga manual') : '' }}.
+                                @break
+                            @case('cortado')
+                                @if($acceso['motivo'] === 'suspendido')
+                                    Cortado porque el servicio está suspendido. Al reactivarlo vuelve a las reglas normales.
+                                @else
+                                    Cortado desde el {{ $fechaTxt($acceso['fecha_corte']) }} a las {{ $hora }} por falta de pago{{ $acceso['prorroga'] ? ' (ya se usó la prórroga de este periodo)' : '' }}. Se reactiva al registrar un pago o al dar una prórroga.
+                                @endif
+                                @break
+                            @default
+                                El servicio está dado de baja.
+                        @endswitch
+                    </p>
+                    <p class="mt-1 text-xs text-gray-500">
+                        Gracia de {{ \App\Services\Aliados\EstadoAcceso::diasGracia($servicio) }} días ({{ $servicio->esAdelantado() ? 'cobro adelantado' : 'cobro al vencer' }}). Un pago parcial reactiva y da una sola prórroga por periodo.
+                    </p>
+                </div>
+                @if($puedeProrroga)
+                    <button type="button" onclick="{{ $abrir('prorroga-form') }}"
+                            class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 text-gray-700 bg-white hover:bg-gray-50">
+                        <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        Dar prórroga
+                    </button>
+                @endif
+            </div>
+        </div>
+    @endif
+
     <!-- Baja -->
     @if($servicio->baja)
         @php($b = $servicio->baja)
@@ -379,6 +438,36 @@
         </form>
     </div>
 </div>
+
+<!-- Formulario Prórroga (oculto) -->
+@if($acceso)
+<div id="prorroga-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-prorroga">
+    <div class="bg-white rounded-lg p-6 max-w-md w-full">
+        <h3 id="titulo-prorroga" class="text-lg font-medium text-gray-900 mb-1">Dar prórroga</h3>
+        <p class="text-sm text-gray-500 mb-4">Mueve el corte en {{ $acceso['app']->nombre }} hasta la fecha que elijas, solo para este vencimiento. Si ya está cortado, se reactiva ahora.</p>
+        <form action="{{ route('servicios.prorroga', $servicio) }}" method="POST">
+            @csrf
+            <div class="mb-4">
+                <label for="prorroga_hasta" class="block text-sm font-medium text-gray-700 mb-2">Se corta el día *</label>
+                <input type="date" id="prorroga_hasta" name="prorroga_hasta" required
+                       min="{{ now()->addDay()->format('Y-m-d') }}" max="{{ now()->addDays(90)->format('Y-m-d') }}"
+                       class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                <p class="mt-1 text-xs text-gray-500">A las {{ \App\Services\Aliados\EstadoAcceso::HORA_CORTE }}:00 de ese día, si no se registró el pago completo.</p>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" onclick="document.getElementById('prorroga-form').classList.add('hidden')"
+                        class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700">
+                    Dar prórroga
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 
 <!-- Formulario Reactivar (oculto) -->
 <div id="reactivar-form" class="hidden fixed inset-0 bg-gray-600/50 flex items-center justify-center z-50 p-4">

@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\CatalogoServicio;
 use App\Models\Cliente;
+use App\Models\AppAliada;
 use App\Models\ServicioContratado;
+use App\Services\Aliados\EstadoAcceso;
 use App\Services\BajaService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -79,7 +81,9 @@ class ServicioContratadoController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        return view('servicios.create', compact('catalogoServicios', 'cliente'));
+        $appsAliadas = AppAliada::where('activo', true)->orderBy('nombre')->get(['id', 'nombre']);
+
+        return view('servicios.create', compact('catalogoServicios', 'cliente', 'appsAliadas'));
     }
 
     /**
@@ -96,6 +100,7 @@ class ServicioContratadoController extends Controller
             'modalidad_cobro' => ['nullable', Rule::in(array_keys(ServicioContratado::MODALIDADES))],
             'fecha_inicio' => 'required|date',
             'fecha_vencimiento' => 'required_unless:modalidad_cobro,adelantado|nullable|date|after_or_equal:fecha_inicio',
+            'app_aliada_id' => 'nullable|exists:apps_aliadas,id',
             'auto_renovacion' => 'boolean',
             'notas' => 'nullable|string',
         ]);
@@ -118,6 +123,7 @@ class ServicioContratadoController extends Controller
                 'moneda' => $validated['moneda'],
                 'periodo_facturacion' => $validated['periodo_facturacion'],
                 'modalidad_cobro' => $validated['modalidad_cobro'],
+                'app_aliada_id' => $validated['app_aliada_id'] ?? null,
                 'fecha_inicio' => $validated['fecha_inicio'],
                 'fecha_vencimiento' => $validated['fecha_vencimiento'],
                 'fecha_proximo_pago' => $validated['fecha_vencimiento'],
@@ -175,7 +181,12 @@ class ServicioContratadoController extends Controller
             ->limit(10)
             ->get();
 
-        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado', 'pagos'));
+        // Estado de acceso en la app aliada que corta este servicio
+        $acceso = $servicio->app_aliada_id
+            ? EstadoAcceso::deServicio($servicio) + ['app' => $servicio->appAliada]
+            : null;
+
+        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado', 'pagos', 'acceso'));
     }
 
     /**
@@ -190,7 +201,12 @@ class ServicioContratadoController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        return view('servicios.edit', compact('servicio', 'catalogoServicios'));
+        $appsAliadas = AppAliada::where('activo', true)
+            ->orWhere('id', $servicio->app_aliada_id)
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', 'activo']);
+
+        return view('servicios.edit', compact('servicio', 'catalogoServicios', 'appsAliadas'));
     }
 
     /**
@@ -204,12 +220,14 @@ class ServicioContratadoController extends Controller
             'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual,trienal',
             'modalidad_cobro' => ['required', Rule::in(array_keys(ServicioContratado::MODALIDADES))],
             'fecha_vencimiento' => 'required|date',
+            'app_aliada_id' => 'nullable|exists:apps_aliadas,id',
             'auto_renovacion' => 'boolean',
             'notas' => 'nullable|string',
         ]);
 
         try {
             $servicio->update([
+                'app_aliada_id' => $validated['app_aliada_id'] ?? null,
                 'precio' => $validated['precio'],
                 'moneda' => $validated['moneda'],
                 'periodo_facturacion' => $validated['periodo_facturacion'],
@@ -344,6 +362,35 @@ class ServicioContratadoController extends Controller
     }
 
     /**
+     * Prórroga manual: el corte en la app aliada se mueve a la fecha indicada, solo para el
+     * vencimiento actual (al pagar el periodo, vuelven las reglas normales). Reactiva un servicio
+     * cortado por falta de pago.
+     */
+    public function prorroga(Request $request, ServicioContratado $servicio): RedirectResponse
+    {
+        if (!$servicio->app_aliada_id || $servicio->estado !== 'activo') {
+            return back()->withErrors(['prorroga_hasta' => 'Solo se da prórroga a servicios activos conectados a una app aliada.']);
+        }
+
+        $validated = $request->validate([
+            'prorroga_hasta' => 'required|date|after:today|before_or_equal:' . now()->addDays(90)->format('Y-m-d'),
+        ], [
+            'prorroga_hasta.after' => 'La prórroga debe terminar después de hoy.',
+            'prorroga_hasta.before_or_equal' => 'La prórroga no puede pasar de 90 días.',
+        ]);
+
+        $servicio->update([
+            'prorroga_hasta' => $validated['prorroga_hasta'],
+            'prorroga_vencimiento' => $servicio->fecha_vencimiento?->format('Y-m-d'),
+            'prorroga_pago_id' => null,
+        ]);
+
+        return redirect()->route('servicios.show', $servicio)->with('success',
+            'Prórroga registrada: el corte se movió al ' . Carbon::parse($validated['prorroga_hasta'])->format('d/m/Y')
+            . ' a las ' . EstadoAcceso::HORA_CORTE . ':00. ' . $servicio->appAliada->nombre . ' recibe el aviso ahora.');
+    }
+
+    /**
      * API: Obtener servicios de un cliente
      */
     public function serviciosCliente(Request $request): JsonResponse
@@ -445,6 +492,7 @@ class ServicioContratadoController extends Controller
                 'moneda' => $validated['moneda'],
                 'periodo_facturacion' => $periodoNuevo,
                 'modalidad_cobro' => $servicio->modalidad_cobro,
+                'app_aliada_id' => $servicio->app_aliada_id,
                 'fecha_inicio' => now()->format('Y-m-d'),
                 'fecha_vencimiento' => $validated['fecha_vencimiento'],
                 'fecha_proximo_pago' => $validated['fecha_vencimiento'],

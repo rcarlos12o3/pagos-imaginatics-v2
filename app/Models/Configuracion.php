@@ -22,6 +22,7 @@ class Configuracion extends Model
     public const WHATSAPP_INSTANCIA = 'instancia_whatsapp';
     public const WHATSAPP_TOKEN = 'token_whatsapp';
     public const RUC_TOKEN = 'token_ruc';
+    public const CONTACTO_ALIADOS = 'contacto_whatsapp_aliados';
 
     /** Claves secretas: nunca se muestran completas ni se guardan en la bitácora */
     public const SECRETAS = [self::WHATSAPP_TOKEN, self::RUC_TOKEN];
@@ -31,6 +32,7 @@ class Configuracion extends Model
         self::WHATSAPP_INSTANCIA => 'Nombre de la instancia de WhatsApp en Evolution API',
         self::WHATSAPP_TOKEN => 'API Key de Evolution API',
         self::RUC_TOKEN => 'Token para API de consulta RUC',
+        self::CONTACTO_ALIADOS => 'WhatsApp de contacto que las apps aliadas muestran al cliente',
     ];
 
     public static function valor(string $clave): ?string
