@@ -175,22 +175,31 @@
 
             <!-- User Menu -->
             <div class="border-t border-gray-200 p-4">
-                <div x-show="abierto" class="space-y-3">
-                    <div class="flex items-center gap-3">
-                        <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white">
-                            {{ substr(Auth::user()->nombre, 0, 2) }}
+                <div x-show="abierto" class="space-y-1">
+                    <a href="{{ route('perfil.index') }}" title="Mi perfil"
+                       class="flex items-center gap-3 p-2 -mx-1 mb-2 rounded-lg transition-colors {{ request()->routeIs('perfil.*') ? 'bg-blue-50' : 'hover:bg-gray-50' }}">
+                        <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white shrink-0">
+                            {{ Auth::user()->iniciales }}
                         </div>
                         <div class="flex-1 min-w-0">
                             <p class="text-sm font-medium text-gray-900 truncate">{{ Auth::user()->nombre }}</p>
-                            <p class="text-xs text-gray-500 truncate">{{ Auth::user()->celular }}</p>
+                            <p class="text-xs text-gray-500 truncate">Mi perfil · {{ Auth::user()->celular }}</p>
                         </div>
-                    </div>
+                    </a>
                     <a href="{{ route('seguridad.index') }}"
                        class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors {{ request()->routeIs('seguridad.*') ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50' }}">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M7.864 4.243A7.5 7.5 0 0119.5 10.5c0 2.92-.556 5.709-1.568 8.268M5.742 6.364A7.465 7.465 0 004.5 10.5a7.464 7.464 0 01-1.15 3.993m1.989 3.559A11.209 11.209 0 008.25 10.5a3.75 3.75 0 117.5 0c0 .527-.021 1.049-.064 1.565M12 10.5a14.94 14.94 0 01-3.6 9.75m6.633-4.596a18.666 18.666 0 01-2.485 5.33"/>
                         </svg>
                         Face ID y huella
+                    </a>
+                    <a href="{{ route('configuracion.index') }}"
+                       class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors {{ request()->routeIs('configuracion.*') ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50' }}">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                        Configuración
                     </a>
                     <form method="POST" action="{{ route('auth.logout') }}">
                         @csrf
@@ -202,7 +211,11 @@
                         </button>
                     </form>
                 </div>
-                <div x-show="!abierto" class="flex justify-center">
+                <div x-show="!abierto" class="flex flex-col items-center gap-2">
+                    <a href="{{ route('perfil.index') }}" title="Mi perfil" aria-label="Mi perfil"
+                       class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white hover:ring-2 hover:ring-blue-300">
+                        {{ Auth::user()->iniciales }}
+                    </a>
                     <form method="POST" action="{{ route('auth.logout') }}">
                         @csrf
                         <button type="submit" class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors">

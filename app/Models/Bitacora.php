@@ -33,6 +33,8 @@ class Bitacora extends Model
         'servicio' => 'Servicio',
         'pago' => 'Pago',
         'catalogo' => 'Plan del catálogo',
+        'usuario' => 'Perfil',
+        'configuracion' => 'Configuración',
     ];
 
     /** URL del registro afectado, si todavía existe una pantalla para verlo */
@@ -45,6 +47,8 @@ class Bitacora extends Model
         return match ($this->entidad) {
             'cliente' => route('clientes.edit', $this->entidad_id),
             'servicio' => route('servicios.show', $this->entidad_id),
+            'usuario' => route('perfil.index'),
+            'configuracion' => route('configuracion.index'),
             default => null,
         };
     }

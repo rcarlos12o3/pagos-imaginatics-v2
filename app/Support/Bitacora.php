@@ -31,6 +31,9 @@ class Bitacora
         'pagos.store' => 'Registrar pago',
         'pagos.update' => 'Editar pago',
         'pagos.anular' => 'Anular pago',
+        'perfil.update' => 'Mi perfil',
+        'perfil.clave' => 'Cambiar contraseña',
+        'configuracion.update' => 'Configuración',
     ];
 
     /**

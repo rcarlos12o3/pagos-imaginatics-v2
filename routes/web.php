@@ -12,6 +12,8 @@ use App\Http\Controllers\PagosPendientesController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RucController;
 use App\Http\Controllers\ServicioContratadoController;
+use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\ConfiguracionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -30,6 +32,17 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/confirmar-clave', [SeguridadController::class, 'confirmar'])->name('password.confirm');
     Route::post('/confirmar-clave', [SeguridadController::class, 'confirmarClave'])->middleware('throttle:6,1');
     Route::get('/seguridad', [SeguridadController::class, 'index'])->middleware('password.confirm')->name('seguridad.index');
+
+    // Perfil y configuración del sistema
+    Route::get('/perfil', [PerfilController::class, 'index'])->name('perfil.index');
+    Route::put('/perfil', [PerfilController::class, 'update'])->name('perfil.update');
+    Route::put('/perfil/clave', [PerfilController::class, 'clave'])->middleware('throttle:6,1')->name('perfil.clave');
+    Route::middleware('password.confirm')->group(function () {
+        Route::get('/configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
+        Route::put('/configuracion', [ConfiguracionController::class, 'update'])->name('configuracion.update');
+        Route::post('/configuracion/probar-whatsapp', [ConfiguracionController::class, 'probarWhatsapp'])
+            ->middleware('throttle:10,1')->name('configuracion.probar-whatsapp');
+    });
 
     Route::get('/primera-vez', [AuthController::class, 'showPrimeraVez'])->name('auth.primera-vez');
     Route::post('/primera-vez', [AuthController::class, 'primeraVez'])->name('auth.primera-vez.submit');

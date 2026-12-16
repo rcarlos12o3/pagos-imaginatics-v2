@@ -7,7 +7,7 @@
     <form method="POST" action="{{ url('/confirmar-clave') }}" class="bg-white shadow-sm rounded-lg p-6 space-y-4">
         @csrf
         <p class="text-sm text-gray-600">
-            Por seguridad, confirma tu contraseña antes de activar o quitar el inicio con Face ID o huella.
+            Por seguridad, confirma tu contraseña para continuar. No te la volveremos a pedir por un rato.
         </p>
         <div>
             <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Contraseña</label>

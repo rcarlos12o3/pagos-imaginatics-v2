@@ -8,11 +8,18 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\PasskeyAuthenticatable;
+use App\Models\Concerns\Auditable;
 
 class Usuario extends Authenticatable implements PasskeyUser
 {
+    use Auditable;
     use Notifiable;
     use PasskeyAuthenticatable;
+
+    public const ENTIDAD_BITACORA = 'usuario';
+
+    /** Solo se registran los datos del perfil; la contraseña se anota aparte, sin su valor */
+    protected array $noAuditar = ['password_hash', 'ultimo_acceso', 'intentos_fallidos', 'bloqueado_hasta', 'primera_vez'];
 
     protected $table = 'usuarios';
 
@@ -104,5 +111,18 @@ class Usuario extends Authenticatable implements PasskeyUser
     public function puedeIniciarSesion(): bool
     {
         return $this->activo && !$this->estaBloqueado();
+    }
+
+    public function descripcionBitacora(): string
+    {
+        return "Perfil de {$this->nombre}";
+    }
+
+    /** Iniciales para el avatar: primera letra de las dos primeras palabras del nombre */
+    public function getInicialesAttribute(): string
+    {
+        $palabras = preg_split('/\s+/u', trim((string) $this->nombre), -1, PREG_SPLIT_NO_EMPTY);
+
+        return mb_strtoupper(collect($palabras)->take(2)->map(fn ($p) => mb_substr($p, 0, 1))->implode('')) ?: '?';
     }
 }
