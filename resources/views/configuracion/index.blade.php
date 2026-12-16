@@ -15,7 +15,8 @@
               resultado: null,
               async probar() {
                   this.probando = true; this.resultado = null;
-                  const f = this.$el;
+                  // $root es el formulario (this.$el sería el botón que se tocó)
+                  const f = this.$root;
                   try {
                       const r = await fetch(@js(route('configuracion.probar-whatsapp')), {
                           method: 'POST',
@@ -35,7 +36,10 @@
                           ? data
                           : { conectado: false, mensaje: Object.values(data.errors ?? {})[0]?.[0] ?? data.message ?? 'No se pudo probar.' };
                   } catch (e) {
-                      this.resultado = { conectado: false, mensaje: 'No se pudo probar. Revisa tu conexión.' };
+                      console.error('Probar conexión', e);
+                      this.resultado = { conectado: false, mensaje: navigator.onLine
+                          ? 'No se pudo probar (' + (e?.message || 'respuesta inesperada') + '). Recarga la página e inténtalo de nuevo.'
+                          : 'No se pudo probar: no hay conexión a internet.' };
                   } finally {
                       this.probando = false;
                   }
