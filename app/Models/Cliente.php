@@ -62,6 +62,11 @@ class Cliente extends Model
         return $this->hasMany(ServicioContratado::class, 'cliente_id');
     }
 
+    public function historialPagos(): HasMany
+    {
+        return $this->hasMany(HistorialPago::class, 'cliente_id');
+    }
+
     public function enviosWhatsapp(): HasMany
     {
         return $this->hasMany(EnvioWhatsapp::class, 'cliente_id');

@@ -49,6 +49,19 @@ class PagosPendientesTable extends Component
         $this->resetPage();
     }
 
+    /** Tocar un indicador filtra la tabla por esa urgencia (o la quita si ya estaba) */
+    public function filtrarPor(string $urgencia): void
+    {
+        $this->resetPage();
+        $this->filtro = $this->filtro === $urgencia ? 'todos' : $urgencia;
+    }
+
+    public function limpiarFiltros(): void
+    {
+        $this->resetPage();
+        $this->reset(['filtro', 'servicioId', 'periodo', 'busqueda']);
+    }
+
     #[Computed]
     public function metricas()
     {
@@ -126,7 +139,8 @@ class PagosPendientesTable extends Component
         if ($this->busqueda) {
             $query->where(function($q) {
                 $q->where('clientes.razon_social', 'LIKE', "%{$this->busqueda}%")
-                  ->orWhere('clientes.ruc', 'LIKE', "%{$this->busqueda}%");
+                  ->orWhere('clientes.ruc', 'LIKE', "%{$this->busqueda}%")
+                  ->orWhere('clientes.nombre_comercial', 'LIKE', "%{$this->busqueda}%");
             });
         }
 
@@ -166,19 +180,23 @@ class PagosPendientesTable extends Component
             ->where('clientes.activo', true)
             ->get();
 
+        $monto = fn (array $urgencias) => $serviciosConUrgencia->whereIn('urgencia', $urgencias)
+            ->groupBy('moneda')
+            ->map(fn ($grupo) => round((float) $grupo->sum('saldo_restante'), 2))
+            ->filter(fn ($total) => $total > 0)
+            ->sortKeys()
+            ->all();
+
         $metricas = [
             'proximos_vencer' => $serviciosConUrgencia->where('urgencia', 'proximo_vencer')->count(),
             'vencidos' => $serviciosConUrgencia->where('urgencia', 'vencido')->count(),
             'muy_vencidos' => $serviciosConUrgencia->where('urgencia', 'muy_vencido')->count(),
             'clientes_afectados' => $serviciosConUrgencia->whereIn('urgencia', ['muy_vencido', 'vencido', 'proximo_vencer'])->pluck('cliente_id')->unique()->count(),
-            'monto_vencido' => [
-                'PEN' => $serviciosConUrgencia->whereIn('urgencia', ['muy_vencido', 'vencido'])->where('moneda', 'PEN')->sum('saldo_restante'),
-                'USD' => $serviciosConUrgencia->whereIn('urgencia', ['muy_vencido', 'vencido'])->where('moneda', 'USD')->sum('saldo_restante')
-            ],
-            'monto_proximo' => [
-                'PEN' => $serviciosConUrgencia->where('urgencia', 'proximo_vencer')->where('moneda', 'PEN')->sum('saldo_restante'),
-                'USD' => $serviciosConUrgencia->where('urgencia', 'proximo_vencer')->where('moneda', 'USD')->sum('saldo_restante')
-            ]
+            'clientes_vencidos' => $serviciosConUrgencia->whereIn('urgencia', ['muy_vencido', 'vencido'])->pluck('cliente_id')->unique()->count(),
+            'monto_vencido' => $monto(['muy_vencido', 'vencido']),
+            'monto_muy_vencido' => $monto(['muy_vencido']),
+            'monto_reciente' => $monto(['vencido']),
+            'monto_proximo' => $monto(['proximo_vencer']),
         ];
 
         return $metricas;

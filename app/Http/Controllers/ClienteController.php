@@ -14,26 +14,73 @@ class ClienteController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = Cliente::query();
+        $hoy = now('America/Lima')->toDateString();
+        $query = Cliente::query()
+            ->withCount([
+                'serviciosContratados as servicios_activos' => fn ($q) => $q->where('estado', 'activo'),
+                'serviciosContratados as servicios_vencidos' => fn ($q) => $q->where('estado', 'activo')->where('fecha_vencimiento', '<', $hoy),
+                'serviciosContratados as servicios_total',
+                'historialPagos as pagos_total',
+            ])
+            ->withMin(['serviciosContratados as proximo_vencimiento' => fn ($q) => $q->where('estado', 'activo')], 'fecha_vencimiento');
 
-        // Filtro de búsqueda
+        // Búsqueda (RUC, razón social, nombre comercial o WhatsApp)
         if ($request->filled('search')) {
             $search = $request->input('search');
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('razon_social', 'like', "%{$search}%")
+                  ->orWhere('nombre_comercial', 'like', "%{$search}%")
                   ->orWhere('ruc', 'like', "%{$search}%")
                   ->orWhere('whatsapp', 'like', "%{$search}%");
             });
         }
 
-        // Filtro de estado activo/inactivo
         if ($request->filled('activo')) {
             $query->where('activo', $request->input('activo'));
         }
 
-        $clientes = $query->orderBy('razon_social')->paginate(15)->withQueryString();
+        // Situación de cobro
+        match ($request->input('situacion')) {
+            'con_vencidos' => $query->whereHas('serviciosContratados', fn ($q) => $q->where('estado', 'activo')->where('fecha_vencimiento', '<', $hoy)),
+            'con_servicios' => $query->whereHas('serviciosContratados', fn ($q) => $q->where('estado', 'activo')),
+            'sin_servicios' => $query->whereDoesntHave('serviciosContratados', fn ($q) => $q->where('estado', 'activo')),
+            default => null,
+        };
 
-        return view('clientes.index', compact('clientes'));
+        // Activos primero; dentro, por razón social
+        $clientes = $query->orderByDesc('activo')->orderBy('razon_social')->paginate(15)->withQueryString();
+
+        return view('clientes.index', [
+            'clientes' => $clientes,
+            'estadisticas' => $this->getEstadisticas($hoy),
+        ]);
+    }
+
+    /** Indicadores de la cabecera (solo cuentan clientes activos, salvo el total de desactivados) */
+    private function getEstadisticas(string $hoy): array
+    {
+        $vencidos = \App\Models\ServicioContratado::query()
+            ->join('clientes', 'clientes.id', '=', 'servicios_contratados.cliente_id')
+            ->where('clientes.activo', true)
+            ->where('servicios_contratados.estado', 'activo')
+            ->where('servicios_contratados.fecha_vencimiento', '<', $hoy)
+            ->selectRaw('servicios_contratados.moneda, count(distinct servicios_contratados.cliente_id) as clientes, sum(servicios_contratados.precio - servicios_contratados.monto_abonado) as monto')
+            ->groupBy('servicios_contratados.moneda')
+            ->get();
+
+        $activos = Cliente::where('activo', true);
+
+        return [
+            'total' => Cliente::count(),
+            'activos' => (clone $activos)->count(),
+            'inactivos' => Cliente::where('activo', false)->count(),
+            'con_servicios' => (clone $activos)->whereHas('serviciosContratados', fn ($q) => $q->where('estado', 'activo'))->count(),
+            'sin_servicios' => (clone $activos)->whereDoesntHave('serviciosContratados', fn ($q) => $q->where('estado', 'activo'))->count(),
+            'con_vencidos' => (clone $activos)->whereHas('serviciosContratados', fn ($q) => $q->where('estado', 'activo')->where('fecha_vencimiento', '<', $hoy))->count(),
+            'monto_vencido' => $vencidos->filter(fn ($f) => (float) $f->monto > 0)
+                ->mapWithKeys(fn ($f) => [$f->moneda => round((float) $f->monto, 2)])->sortKeys()->all(),
+            'nuevos_mes' => Cliente::where('fecha_creacion', '>=', now('America/Lima')->startOfMonth())->count(),
+        ];
     }
 
     public function create(): View
@@ -99,6 +146,13 @@ class ClienteController extends Controller
 
     public function destroy(Cliente $cliente): RedirectResponse
     {
+        // Borrar un cliente borra en cascada sus servicios, pagos, envíos y facturas:
+        // solo se permite si nunca tuvo nada; si no, se desactiva.
+        if ($cliente->serviciosContratados()->exists() || $cliente->historialPagos()->exists()) {
+            return redirect()->back()
+                ->withErrors(['cliente' => 'No se puede eliminar a ' . $cliente->razon_social . ' porque tiene servicios o pagos registrados. Desactívalo desde Editar para que deje de aparecer en los cobros.']);
+        }
+
         $cliente->delete();
 
         return redirect()->route('clientes.index')
