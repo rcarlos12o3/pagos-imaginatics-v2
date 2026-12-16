@@ -12,6 +12,9 @@ class Configuracion extends Model
 {
     protected $table = 'configuracion';
 
+    /** Tabla heredada: sin created_at/updated_at (MySQL actualiza fecha_actualizacion solo) */
+    public $timestamps = false;
+
     protected $fillable = ['clave', 'valor', 'descripcion'];
 
     /** Claves que se editan en la pantalla de Configuración */

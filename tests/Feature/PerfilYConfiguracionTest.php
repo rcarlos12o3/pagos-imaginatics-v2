@@ -120,6 +120,22 @@ class PerfilYConfiguracionTest extends TestCase
         $this->assertStringContainsString('wxyz', $bitacora);
     }
 
+    public function test_guarda_con_la_tabla_heredada_sin_created_at_ni_updated_at(): void
+    {
+        // En producción la tabla viene del sistema anterior: solo tiene fecha_actualizacion
+        \Illuminate\Support\Facades\Schema::table('configuracion', function ($tabla) {
+            $tabla->dropColumn(['created_at', 'updated_at']);
+        });
+
+        $this->session(['auth.password_confirmed_at' => time()])
+            ->put(route('configuracion.update'), [
+                'api_url_whatsapp' => 'http://evolution.test',
+                'instancia_whatsapp' => 'cobranza-imaginatics',
+            ])->assertSessionHasNoErrors()->assertRedirect(route('configuracion.index'));
+
+        $this->assertSame('cobranza-imaginatics', Configuracion::valor(Configuracion::WHATSAPP_INSTANCIA));
+    }
+
     public function test_probar_conexion_usa_los_datos_escritos_y_la_api_key_guardada(): void
     {
         Http::fake([
