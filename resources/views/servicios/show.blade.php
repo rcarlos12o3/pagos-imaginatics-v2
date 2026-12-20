@@ -494,6 +494,7 @@
     </div>
 </div>
 
+@if($migracion)
 <!-- Modal Migrar Plan -->
 <div id="migrar-form" class="hidden fixed inset-0 bg-gray-600/50 z-50 overflow-y-auto">
     <div class="flex min-h-full items-center justify-center p-4">
@@ -510,11 +511,40 @@
             <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
                 <h4 class="text-xs font-medium text-gray-500 mb-1">Servicio actual</h4>
                 <p class="text-sm font-medium text-gray-900">{{ $servicio->catalogoServicio->nombre }}</p>
-                <p class="text-xs text-gray-500 mt-1">{{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }} - {{ ucfirst($servicio->periodo_facturacion) }}</p>
+                <p class="text-xs text-gray-500 mt-1">{{ $servicio->moneda }} {{ number_format($servicio->precio, 2) }} - {{ ucfirst($servicio->periodo_facturacion) }} · {{ $servicio->modalidad_nombre }}</p>
             </div>
+
+        @if($migracion['situacion'] === 'con_deuda')
+            <div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-4 text-sm text-red-800">
+                Este servicio tiene cobros vencidos desde el {{ $servicio->fecha_vencimiento->format('d/m/Y') }}.
+                Registra primero esos pagos y luego cambia el plan.
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" onclick="cerrarModalMigrar()"
+                        class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
+                <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->id]) }}"
+                   class="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700">Registrar pago</a>
+            </div>
+        @else
 
         <form action="{{ route('servicios.migrar-plan', $servicio) }}" method="POST" id="form-migrar">
             @csrf
+
+            @if($migracion['situacion'] === 'por_confirmar')
+                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4 text-sm text-yellow-900">
+                    <p>
+                        El periodo que vence el {{ $servicio->fecha_vencimiento->format('d/m/Y') }} no figura pagado
+                        (saldo: {{ $dinero($migracion['saldo']) }}).
+                        <a href="{{ route('pagos.create', ['cliente_id' => $servicio->cliente_id, 'servicio_id' => $servicio->id]) }}"
+                           class="font-medium underline">Registra primero ese pago</a> y luego cambia el plan.
+                    </p>
+                    <label class="mt-3 flex items-start">
+                        <input type="checkbox" name="sin_cobrar_periodo" value="1" required @checked(old('sin_cobrar_periodo'))
+                               class="mt-0.5 rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        <span class="ml-2">Ya está cobrado o no se va a cobrar: continuar de todos modos</span>
+                    </label>
+                </div>
+            @endif
 
             <!-- Selector de nuevo servicio -->
             <div class="mb-4">
@@ -528,6 +558,27 @@
                 <p class="mt-1 text-xs text-gray-500">Solo se muestran planes de la misma categoría</p>
             </div>
 
+            <!-- Periodo y modalidad -->
+            <div class="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="migrar_periodo" class="block text-sm font-medium text-gray-700 mb-2">Periodo *</label>
+                    <select name="periodo_facturacion" id="migrar_periodo" required onchange="sugerirFechaMigracion()"
+                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        @foreach($periodos as $valor => $nombre)
+                            <option value="{{ $valor }}" @selected(old('periodo_facturacion', 'anual') === $valor)>{{ $nombre }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="migrar_modalidad" class="block text-sm font-medium text-gray-700 mb-2">Modalidad de cobro *</label>
+                    <select name="modalidad_cobro" id="migrar_modalidad" required onchange="cambiarModalidadMigracion()"
+                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        <option value="adelantado" @selected(old('modalidad_cobro', 'adelantado') === 'adelantado')>Adelantado (paga al inicio)</option>
+                        <option value="vencido" @selected(old('modalidad_cobro') === 'vencido')>Al vencer (paga al final)</option>
+                    </select>
+                </div>
+            </div>
+
             <!-- Precio -->
             <div class="mb-4">
                 <label class="block text-sm font-medium text-gray-700 mb-2">Precio *</label>
@@ -538,26 +589,25 @@
                     </select>
                     <input type="number" name="precio" id="precio" step="0.01" min="0" required
                            class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                           placeholder="0.00">
+                           value="{{ old('precio') }}" placeholder="0.00">
                 </div>
+                @if((float) $migracion['abono'] > 0)
+                    <p class="mt-1 text-xs text-gray-600">El abono de {{ $dinero($migracion['abono']) }} pasa al plan nuevo y se descuenta de este precio.</p>
+                @endif
             </div>
 
             <!-- Fecha de vencimiento -->
             <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-2">Fecha de Vencimiento del Nuevo Servicio *</label>
-                <input type="date" name="fecha_vencimiento" id="fecha_vencimiento" required
+                <label class="block text-sm font-medium text-gray-700 mb-2">Fecha del Primer Cobro *</label>
+                <input type="date" name="fecha_vencimiento" id="fecha_vencimiento" required value="{{ old('fecha_vencimiento') }}"
                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                <p class="mt-1 text-xs text-gray-500">
-                    <strong>Importante:</strong> Esta es la fecha hasta la cual el cliente estará cubierto después de pagar.
-                    El sistema enviará la orden de pago automáticamente según la periodicidad del nuevo plan.
-                </p>
                 <p class="mt-1 text-xs text-gray-600" id="fecha-sugerencia"></p>
             </div>
 
             <!-- Generar orden de pago ahora -->
             <div class="mb-4">
                 <label class="flex items-start">
-                    <input type="checkbox" name="generar_orden_inmediata" id="generar_orden_inmediata" value="1" checked
+                    <input type="checkbox" name="generar_orden_inmediata" id="generar_orden_inmediata" value="1" @checked(!$errors->any() || old('generar_orden_inmediata'))
                            class="mt-1 rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500">
                     <span class="ml-2">
                         <span class="text-sm font-medium text-gray-700">Generar orden de pago inmediatamente</span>
@@ -599,16 +649,19 @@
                 </button>
             </div>
         </form>
+        @endif
     </div>
     </div>
 </div>
 
 <script>
-let serviciosCompatibles = [];
+const fechasMigracion = @js($migracion['fechas']);
 
 function abrirModalMigrar() {
     document.getElementById('migrar-form').classList.remove('hidden');
+    if (!document.getElementById('form-migrar')) return; // con deuda: solo se muestra el aviso
     cargarServiciosCompatibles();
+    if (!document.getElementById('fecha_vencimiento').value) sugerirFechaMigracion();
 }
 
 function cerrarModalMigrar() {
@@ -624,21 +677,22 @@ async function cargarServiciosCompatibles() {
         const data = await response.json();
 
         if (data.success) {
-            serviciosCompatibles = data.data;
-
             // Limpiar y poblar el select
             selectEl.innerHTML = '<option value="">Seleccione un plan</option>';
 
             data.data.forEach(servicio => {
                 const option = document.createElement('option');
                 option.value = servicio.id;
-                option.textContent = servicio.nombre;
-                option.dataset.precio = servicio.precio_base;
+                const esActual = servicio.id === {{ (int) $servicio->servicio_id }};
+                option.textContent = servicio.nombre + (esActual ? ' (plan actual)' : '');
+                // El precio de catálogo del plan actual es el de su periodo actual: no se sugiere
+                option.dataset.precio = esActual ? '' : (servicio.precio_base ?? '');
                 option.dataset.moneda = servicio.moneda;
                 selectEl.appendChild(option);
             });
 
             // Mostrar select y ocultar loading
+            selectEl.value = @js((string) old('nuevo_servicio_id', ''));
             loadingEl.classList.add('hidden');
             selectEl.classList.remove('hidden');
         } else {
@@ -651,51 +705,39 @@ async function cargarServiciosCompatibles() {
 }
 
 function actualizarPrecioSugerido() {
-    const selectEl = document.getElementById('nuevo_servicio_id');
-    const precioInput = document.getElementById('precio');
-    const fechaInput = document.getElementById('fecha_vencimiento');
-    const sugerenciaEl = document.getElementById('fecha-sugerencia');
-    const selectedOption = selectEl.options[selectEl.selectedIndex];
+    const opcion = document.getElementById('nuevo_servicio_id').selectedOptions[0];
+    if (!opcion || !opcion.value) return;
 
-    if (selectedOption && selectedOption.value) {
-        // Actualizar precio
-        const precioBase = selectedOption.dataset.precio;
-        if (precioBase) {
-            precioInput.value = parseFloat(precioBase).toFixed(2);
-        }
+    document.getElementById('precio').value = opcion.dataset.precio ? parseFloat(opcion.dataset.precio).toFixed(2) : '';
 
-        // Calcular fecha sugerida según periodicidad
-        const nombreServicio = selectedOption.textContent.toLowerCase();
-        let meses = 1;
-        let periodoNombre = 'mensual';
-
-        // Antes que "anual": "trianual" también contiene "anual"
-        if (nombreServicio.includes('trienal') || nombreServicio.includes('trianual') || nombreServicio.includes('3 años')) {
-            meses = 36;
-            periodoNombre = 'trienal';
-        } else if (nombreServicio.includes('anual')) {
-            meses = 12;
-            periodoNombre = 'anual';
-        } else if (nombreServicio.includes('semestral')) {
-            meses = 6;
-            periodoNombre = 'semestral';
-        } else if (nombreServicio.includes('trimestral')) {
-            meses = 3;
-            periodoNombre = 'trimestral';
-        }
-
-        // Usar fecha de vencimiento ACTUAL del servicio (no hoy)
-        const fechaVencimientoActual = new Date('{{ $servicio->fecha_vencimiento->format('Y-m-d') }}');
-
-        // MANTENER la misma fecha de vencimiento
-        // El cliente debe pagar primero, luego el sistema renovará
-        const fechaFormateada = fechaVencimientoActual.toISOString().split('T')[0];
-        fechaInput.value = fechaFormateada;
-
-        // Mostrar sugerencia
-        const fechaLegible = fechaVencimientoActual.toLocaleDateString('es-PE', {day: '2-digit', month: '2-digit', year: 'numeric'});
-        sugerenciaEl.textContent = `✓ Manteniendo fecha actual: ${fechaLegible}. El cliente debe pagar este periodo por adelantado (${periodoNombre}). Después de pagar, el sistema renovará por ${meses} ${meses === 1 ? 'mes' : 'meses'}.`;
+    // Si el nombre del plan indica el periodo, se selecciona ("trianual" antes que "anual")
+    const nombre = opcion.textContent.toLowerCase();
+    const periodo = [
+        ['trienal', 'trienal'], ['trianual', 'trienal'], ['3 años', 'trienal'],
+        ['mensual', 'mensual'], ['trimestral', 'trimestral'], ['semestral', 'semestral'], ['anual', 'anual'],
+    ].find(([texto]) => nombre.includes(texto));
+    if (periodo && !nombre.includes('(plan actual)')) {
+        document.getElementById('migrar_periodo').value = periodo[1];
+        sugerirFechaMigracion();
     }
+}
+
+function cambiarModalidadMigracion() {
+    // Al vencer se cobra al final del periodo: no corresponde enviar la orden ahora
+    document.getElementById('generar_orden_inmediata').checked = document.getElementById('migrar_modalidad').value === 'adelantado';
+    sugerirFechaMigracion();
+}
+
+function sugerirFechaMigracion() {
+    const modalidad = document.getElementById('migrar_modalidad').value;
+    const periodo = document.getElementById('migrar_periodo').value;
+    const fecha = fechasMigracion[modalidad][periodo];
+    const legible = f => f.split('-').reverse().join('/');
+
+    document.getElementById('fecha_vencimiento').value = fecha;
+    document.getElementById('fecha-sugerencia').textContent = modalidad === 'adelantado'
+        ? `Sugerida: ${legible(fecha)}, donde termina lo ya cubierto. Al pagar queda cubierto hasta el ${legible(fechasMigracion.vencido[periodo])}.`
+        : `Sugerida: ${legible(fecha)}, al terminar el primer periodo del plan nuevo.`;
 }
 
 // Cerrar modal al hacer clic fuera
@@ -704,5 +746,10 @@ document.getElementById('migrar-form')?.addEventListener('click', function(e) {
         cerrarModalMigrar();
     }
 });
+
+@if($errors->any() && old('nuevo_servicio_id'))
+abrirModalMigrar();
+@endif
 </script>
+@endif
 @endsection

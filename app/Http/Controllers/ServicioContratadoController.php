@@ -8,8 +8,10 @@ use App\Models\AppAliada;
 use App\Models\ServicioContratado;
 use App\Services\Aliados\EstadoAcceso;
 use App\Services\BajaService;
+use App\Services\MigracionPlanService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -181,12 +183,15 @@ class ServicioContratadoController extends Controller
             ->limit(10)
             ->get();
 
+        // Situación y fechas sugeridas para cambiar de plan
+        $migracion = $servicio->estado === 'activo' ? app(MigracionPlanService::class)->preparar($servicio) : null;
+
         // Estado de acceso en la app aliada que corta este servicio
         $acceso = $servicio->app_aliada_id
             ? EstadoAcceso::deServicio($servicio) + ['app' => $servicio->appAliada]
             : null;
 
-        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado', 'pagos', 'acceso'));
+        return view('servicios.show', compact('servicio', 'previaBaja', 'recuperado', 'pagos', 'acceso', 'migracion'));
     }
 
     /**
@@ -432,7 +437,7 @@ class ServicioContratadoController extends Controller
     /**
      * Migrar servicio a otro plan
      */
-    public function migrarPlan(Request $request, ServicioContratado $servicio): RedirectResponse
+    public function migrarPlan(Request $request, ServicioContratado $servicio, MigracionPlanService $migracion): RedirectResponse
     {
         if ($servicio->estado !== 'activo') {
             return back()->with('error', 'Solo se pueden migrar servicios activos');
@@ -440,86 +445,39 @@ class ServicioContratadoController extends Controller
 
         $validated = $request->validate([
             'nuevo_servicio_id' => 'required|exists:catalogo_servicios,id',
+            'periodo_facturacion' => 'required|in:mensual,trimestral,semestral,anual,trienal',
+            'modalidad_cobro' => ['required', Rule::in(array_keys(ServicioContratado::MODALIDADES))],
             'precio' => 'required|numeric|min:0',
             'moneda' => 'required|in:PEN,USD',
             'fecha_vencimiento' => 'required|date', // Permitir cualquier fecha (incluso pasadas)
             'motivo_migracion' => 'nullable|string|max:500',
-            'generar_orden_inmediata' => 'nullable|boolean'
+            'generar_orden_inmediata' => 'nullable|boolean',
+            'sin_cobrar_periodo' => 'nullable|boolean',
         ]);
 
         try {
-            DB::beginTransaction();
-
-            // Obtener información del nuevo servicio
-            $nuevoServicioCatalogo = CatalogoServicio::findOrFail($validated['nuevo_servicio_id']);
-
-            // Extraer periodicidad del nombre del nuevo servicio
-            $periodoNuevo = $this->extraerPeriodicidad($nuevoServicioCatalogo->nombre);
-
-            // 1. Suspender servicio actual
-            $motivo = 'Migrado a: ' . $nuevoServicioCatalogo->nombre;
-            if (!empty($validated['motivo_migracion'])) {
-                $motivo .= ' - ' . $validated['motivo_migracion'];
-            }
-            $motivo .= ' (' . now()->format('d/m/Y') . ')';
-
-            $servicio->update([
-                'estado' => 'suspendido',
-                'motivo_suspension' => $motivo
-            ]);
-
-            // 2. Crear nuevo servicio
-            $configuracion = [
-                'migrado_desde' => [
-                    'servicio_contratado_id' => $servicio->id,
-                    'servicio_nombre' => $servicio->catalogoServicio->nombre,
-                    'fecha_migracion' => now()->format('Y-m-d H:i:s'),
-                    'usuario' => auth()->user()->nombre ?? 'Sistema',
-                    'motivo' => $validated['motivo_migracion'] ?? 'Cambio de plan'
-                ]
-            ];
-
-            // Si se marcó generar orden inmediata, agregar flag
-            if ($request->boolean('generar_orden_inmediata')) {
-                $configuracion['envio_inmediato'] = true;
-                $configuracion['fecha_solicitud_envio'] = now()->format('Y-m-d H:i:s');
-            }
-
-            $nuevoServicio = ServicioContratado::create([
-                'cliente_id' => $servicio->cliente_id,
-                'servicio_id' => $validated['nuevo_servicio_id'],
-                'precio' => $validated['precio'],
-                'moneda' => $validated['moneda'],
-                'periodo_facturacion' => $periodoNuevo,
-                'modalidad_cobro' => $servicio->modalidad_cobro,
-                'app_aliada_id' => $servicio->app_aliada_id,
-                'fecha_inicio' => now()->format('Y-m-d'),
-                'fecha_vencimiento' => $validated['fecha_vencimiento'],
-                'fecha_proximo_pago' => $validated['fecha_vencimiento'],
-                'estado' => 'activo',
-                'auto_renovacion' => $servicio->auto_renovacion,
-                'notas' => 'Migrado desde: ' . $servicio->catalogoServicio->nombre . ' (ID: ' . $servicio->id . ')',
-                'usuario_creacion' => auth()->user()->usuario ?? 'Sistema',
-                'configuracion' => $configuracion
-            ]);
-
-            DB::commit();
-
-            Log::info('Servicio migrado', [
-                'servicio_anterior_id' => $servicio->id,
-                'servicio_nuevo_id' => $nuevoServicio->id,
-                'cliente_id' => $servicio->cliente_id,
-            ]);
-
-            return redirect()
-                ->route('servicios.show', $nuevoServicio)
-                ->with('success', 'Servicio migrado exitosamente al nuevo plan');
-
+            $nuevoServicio = $migracion->migrar(
+                $servicio,
+                $validated,
+                auth()->user()->nombre ?? 'Sistema',
+                auth()->user()->usuario ?? 'Sistema',
+            );
+        } catch (ValidationException $e) {
+            throw $e; // se muestra en el formulario
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error('Error al migrar servicio', ['error' => $e->getMessage()]);
-            return back()->with('error', 'Error al migrar servicio: ' . $e->getMessage());
+            return back()->withInput()->with('error', 'Error al migrar servicio: ' . $e->getMessage());
         }
+
+        Log::info('Servicio migrado', [
+            'servicio_anterior_id' => $servicio->id,
+            'servicio_nuevo_id' => $nuevoServicio->id,
+            'cliente_id' => $servicio->cliente_id,
+        ]);
+
+        return redirect()
+            ->route('servicios.show', $nuevoServicio)
+            ->with('success', 'Servicio migrado exitosamente al nuevo plan');
     }
 
     /**
@@ -540,10 +498,9 @@ class ServicioContratadoController extends Controller
             $servicioActual = ServicioContratado::with('catalogoServicio')->findOrFail($servicioActualId);
             $categoriaActual = $servicioActual->catalogoServicio->categoria;
 
-            // Obtener servicios de la misma categoría, excluyendo el actual
+            // Servicios de la misma categoría; también el actual, para cambiar solo el periodo
             $serviciosCompatibles = CatalogoServicio::activo()
                 ->where('categoria', $categoriaActual)
-                ->where('id', '!=', $servicioActual->servicio_id)
                 ->orderBy('orden_visualizacion')
                 ->orderBy('nombre')
                 ->get()
@@ -573,32 +530,6 @@ class ServicioContratadoController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
-    }
-
-    /**
-     * Extraer periodicidad del nombre del servicio
-     */
-    private function extraerPeriodicidad(string $nombreServicio): string
-    {
-        $nombre = strtolower($nombreServicio);
-
-        // Antes que "anual": "trianual" también contiene "anual"
-        if (str_contains($nombre, 'trienal') || str_contains($nombre, 'trianual') || str_contains($nombre, '3 años')) {
-            return 'trienal';
-        }
-
-        if (str_contains($nombre, 'mensual')) {
-            return 'mensual';
-        } elseif (str_contains($nombre, 'trimestral')) {
-            return 'trimestral';
-        } elseif (str_contains($nombre, 'semestral')) {
-            return 'semestral';
-        } elseif (str_contains($nombre, 'anual')) {
-            return 'anual';
-        }
-
-        // Por defecto mensual
-        return 'mensual';
     }
 
     /**

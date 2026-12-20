@@ -330,6 +330,7 @@ class AppsAliadasTest extends TestCase
 
         $this->post(route('servicios.migrar-plan', $servicio), [
             'nuevo_servicio_id' => $nuevoPlan, 'precio' => '700', 'moneda' => 'PEN', 'fecha_vencimiento' => '2028-02-13',
+            'periodo_facturacion' => 'anual', 'modalidad_cobro' => 'vencido',
         ])->assertSessionHasNoErrors();
 
         $nuevo = ServicioContratado::latest('id')->first();
