@@ -6,6 +6,7 @@ use App\Models\EnvioWhatsapp;
 use App\Models\ServicioContratado;
 use App\Models\SesionEnvio;
 use App\Models\ColaEnvio;
+use App\Support\MensajeOrdenPago;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -451,7 +452,7 @@ class EnvioController extends Controller
                     'monto' => $saldoRestante,
                     'fecha_vencimiento' => $fechaVencimiento,
                     'tipo_servicio' => $servicio->periodo_facturacion,
-                    'mensaje_texto' => "Hola! 👋\n\nLe recordamos que tiene una orden de pago pendiente por *{$servicio->moneda} {$saldoRestante}* que vence el {$fechaVencimiento->format('d/m/Y')}.\n\nPor favor, realice el pago a las cuentas indicadas en la imagen adjunta.\n\nGracias! 🙏",
+                    'mensaje_texto' => MensajeOrdenPago::generar($servicio, $hoy),
                     'imagen_base64' => $servicioData['imagen_base64'],
                     'dias_restantes' => (int) $diasRestantes,
                     'fecha_creacion' => $hoy,
@@ -468,9 +469,9 @@ class EnvioController extends Controller
                     $servicio->save();
                 }
 
-                // Despachar Job con delay acumulativo aleatorio (10-20 segundos entre cada uno)
+                // Despachar Job con delay acumulativo aleatorio (30-90 segundos entre cada uno)
                 // Balance entre velocidad y seguridad anti-spam
-                $delaySegundos += rand(10, 20);
+                $delaySegundos += rand(30, 90);
                 \App\Jobs\EnviarOrdenPago::dispatch($trabajo->id)
                     ->delay(now()->addSeconds($delaySegundos));
             }
@@ -482,7 +483,7 @@ class EnvioController extends Controller
                 'data' => [
                     'sesion_id' => $sesion->id,
                     'trabajos_agregados' => $trabajosAgregados,
-                    'mensaje' => "✅ {$trabajosAgregados} órdenes agregadas a la cola. Se enviarán con delays de 10-20 segundos entre cada una.",
+                    'mensaje' => "✅ {$trabajosAgregados} órdenes agregadas a la cola. Se enviarán con pausas de 30-90 segundos entre cada una.",
                 ],
             ]);
 
