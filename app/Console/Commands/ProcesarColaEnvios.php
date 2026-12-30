@@ -158,6 +158,19 @@ class ProcesarColaEnvios extends Command
 
             $this->line("  [{$num}/{$total}] Procesando: {$nombreCliente}");
 
+            // La lista se leyó al empezar: pudo enviarse o cambiar mientras esperaba su turno
+            $trabajo->refresh();
+            if ($trabajo->estado !== 'pendiente') {
+                continue;
+            }
+            if ($motivo = $trabajo->motivoParaNoEnviar()) {
+                $trabajo->update(['estado' => 'cancelado', 'mensaje_error' => $motivo]);
+                $sesion->increment('fallidos');
+                $sesion->increment('procesados');
+                $this->warn("    Cancelado: {$motivo}");
+                continue;
+            }
+
             try {
                 // Marcar como procesando e incrementar intentos
                 $trabajo->increment('intentos');

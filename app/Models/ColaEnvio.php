@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -93,5 +94,25 @@ class ColaEnvio extends Model
     public function scopeSesion($query, $sesionId)
     {
         return $query->where('sesion_id', $sesionId);
+    }
+
+    /**
+     * Las órdenes esperan en la cola: si mientras tanto el cliente pagó, abonó, renovó o se dio
+     * de baja el servicio, la orden ya no corresponde. Devuelve el motivo, o null si se debe enviar.
+     */
+    public function motivoParaNoEnviar(): ?string
+    {
+        if ($this->tipo_envio !== 'orden_pago') {
+            return null;
+        }
+
+        $servicio = ServicioContratado::with('cliente')->find($this->servicio_contratado_id);
+
+        return match (true) {
+            !$servicio || $servicio->estado !== 'activo' || !$servicio->cliente?->activo => 'El servicio o el cliente ya no está activo',
+            Carbon::parse($servicio->fecha_vencimiento)->format('Y-m-d') !== Carbon::parse($this->fecha_vencimiento)->format('Y-m-d') => 'El vencimiento del servicio cambió después de generar la orden',
+            abs(($servicio->precio - $servicio->monto_abonado) - $this->monto) >= 0.01 => 'El saldo del servicio cambió después de generar la orden',
+            default => null,
+        };
     }
 }

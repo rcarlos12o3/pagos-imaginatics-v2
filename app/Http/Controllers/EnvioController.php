@@ -299,15 +299,15 @@ class EnvioController extends Controller
             $debeEnviarse = false;
         }
 
-        // ⚠️ VALIDACIÓN CRÍTICA: Verificar si ya se envió orden HOY a este cliente
-        // (sin importar el servicio - máximo 1 orden por cliente por día)
-        $yaEnviadoHoy = EnvioWhatsapp::where('cliente_id', $servicio->cliente_id)
+        // Cada servicio se cobra por separado: máximo 1 orden por servicio por día.
+        // Si al cliente le vencen 2 servicios, recibe 2 órdenes.
+        $yaEnviadoHoy = EnvioWhatsapp::where('servicio_contratado_id', $servicio->id)
             ->where('tipo_envio', 'orden_pago')
             ->whereDate('fecha_envio', $hoy->format('Y-m-d'))
             ->exists();
 
         // También verificar si ya está en cola pendiente para hoy
-        $yaEnColaHoy = ColaEnvio::where('cliente_id', $servicio->cliente_id)
+        $yaEnColaHoy = ColaEnvio::where('servicio_contratado_id', $servicio->id)
             ->where('tipo_envio', 'orden_pago')
             ->whereIn('estado', ['pendiente', 'procesando'])
             ->whereDate('fecha_creacion', $hoy->format('Y-m-d'))
@@ -333,6 +333,8 @@ class EnvioController extends Controller
             'monto_abonado' => $servicio->monto_abonado,
             'saldo_restante' => number_format($servicio->precio - $servicio->monto_abonado, 2, '.', ''),
             'moneda' => $servicio->moneda,
+            'monto_texto' => MensajeOrdenPago::monto($servicio),
+            'mensaje' => MensajeOrdenPago::generar($servicio, $hoy),
             'fecha_inicio' => $fechaInicio->format('d/m/Y'),
             'fecha_vencimiento_periodo_actual' => $fechaVencimiento->format('d/m/Y'),
             'fecha_ideal_envio' => $fechaIdealEnvio->format('d/m/Y'),
@@ -372,6 +374,10 @@ class EnvioController extends Controller
             'servicios.*.cliente_id' => 'required|integer',
             'servicios.*.whatsapp' => 'required|string',
             'servicios.*.imagen_base64' => 'required|string',
+            // La pantalla envía por tandas para no pasar el límite de tamaño de PHP:
+            // las siguientes continúan la misma sesión y la misma cuenta de pausas
+            'sesion_id' => 'nullable|integer|exists:sesiones_envio,id',
+            'delay_inicial' => 'nullable|integer|min:0|max:86400',
         ]);
 
         try {
@@ -379,10 +385,12 @@ class EnvioController extends Controller
 
             $hoy = Carbon::now('America/Lima');
 
-            // Crear sesión de envío
-            $sesion = SesionEnvio::create([
+            $sesion = isset($validated['sesion_id']) ? SesionEnvio::findOrFail($validated['sesion_id']) : null;
+
+            // Primera tanda: crear sesión de envío
+            $sesion ??= SesionEnvio::create([
                 'tipo_envio' => 'orden_pago',
-                'total_clientes' => count($validated['servicios']),
+                'total_clientes' => 0, // Se suma abajo lo que realmente entra a la cola
                 'procesados' => 0,
                 'exitosos' => 0,
                 'fallidos' => 0,
@@ -395,40 +403,26 @@ class EnvioController extends Controller
             ]);
 
             $trabajosAgregados = 0;
-            $delaySegundos = 0; // Delay acumulativo
+            $omitidos = [];
+            $delaySegundos = (int) ($validated['delay_inicial'] ?? 0); // Delay acumulativo
 
             // Agregar trabajos a la cola
             foreach ($validated['servicios'] as $servicioData) {
-                // Obtener datos completos del servicio y cliente
-                $servicio = ServicioContratado::with('cliente')->find($servicioData['contrato_id']);
-
-                if (!$servicio || !$servicio->cliente) {
-                    continue; // Saltar si no se encuentra el servicio
-                }
+                $servicio = ServicioContratado::with(['cliente', 'catalogoServicio'])->find($servicioData['contrato_id']);
 
                 // Verificar que el servicio y cliente siguen activos al momento de enviar
-                if ($servicio->estado !== 'activo' || !$servicio->cliente->activo) {
+                if (!$servicio || !$servicio->cliente || $servicio->estado !== 'activo' || !$servicio->cliente->activo) {
+                    $omitidos[] = ($servicio?->cliente?->razon_social ?? 'Servicio') . ': ya no está activo';
                     continue;
                 }
 
-                // ⚠️ VALIDACIÓN CRÍTICA: Verificar que NO se haya enviado orden hoy a este cliente
-                $yaEnviadoHoy = EnvioWhatsapp::where('cliente_id', $servicio->cliente_id)
-                    ->where('tipo_envio', 'orden_pago')
-                    ->whereDate('fecha_envio', $hoy->format('Y-m-d'))
-                    ->exists();
-
-                if ($yaEnviadoHoy) {
-                    continue; // Saltar este cliente - ya recibió orden hoy
-                }
-
-                // Verificar que NO esté ya en cola pendiente para hoy (evita duplicados)
-                $yaEnColaHoy = ColaEnvio::where('cliente_id', $servicio->cliente_id)
-                    ->where('tipo_envio', 'orden_pago')
-                    ->whereIn('estado', ['pendiente', 'procesando'])
-                    ->whereDate('fecha_creacion', $hoy->format('Y-m-d'))
-                    ->exists();
-
-                if ($yaEnColaHoy) {
+                // ⚠️ VALIDACIÓN CRÍTICA: solo sale la orden del servicio que toca cobrar hoy, con la misma
+                // regla de la pantalla. Un servicio al que aún le falta nunca se envía, aunque lo pidan.
+                $analisis = $this->analizarServicio($servicio, $hoy);
+                if (!$analisis['debe_enviarse']) {
+                    $omitidos[] = "{$analisis['empresa']} ({$analisis['servicio_nombre']}): " . ($analisis['estado'] === 'ya_enviado'
+                        ? 'ya se envió o está en cola hoy'
+                        : "aún no toca, vence el {$analisis['fecha_vencimiento_periodo_actual']}");
                     continue;
                 }
 
@@ -476,13 +470,18 @@ class EnvioController extends Controller
                     ->delay(now()->addSeconds($delaySegundos));
             }
 
+            $sesion->increment('total_clientes', $trabajosAgregados);
+            $sesion->update(['estado' => $sesion->total_clientes > 0 ? 'pendiente' : 'completado']);
+
             DB::commit();
 
             return response()->json([
                 'success' => true,
                 'data' => [
+                    'omitidos' => $omitidos,
                     'sesion_id' => $sesion->id,
                     'trabajos_agregados' => $trabajosAgregados,
+                    'delay_acumulado' => $delaySegundos,
                     'mensaje' => "✅ {$trabajosAgregados} órdenes agregadas a la cola. Se enviarán con pausas de 30-90 segundos entre cada una.",
                 ],
             ]);

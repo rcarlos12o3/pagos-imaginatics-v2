@@ -1,167 +1,202 @@
 /**
- * Generación de imágenes de órdenes de pago
+ * Imagen de la orden de pago que se envía por WhatsApp.
+ * Las cuentas llegan de config/cobranza.php en window.CUENTAS_PAGO, por moneda.
  */
-
-const CONFIG_IMAGINATICS = {
-    COLORES: {
-        PRIMARIO: '#2563eb',
-        SECUNDARIO: '#dc2626',
-        FONDO_BLANCO: '#ffffff',
-        TEXTO_PRINCIPAL: '#1f2937',
-        TEXTO_SECUNDARIO: '#4b5563',
-    },
-    CUENTAS_BANCARIAS: [
-        'BCP: 19393234096052',
-        'SCOTIABANK: 940-0122553',
-        'INTERBANK: 562-3108838683',
-        'BBVA: 0011-0057-0294807188',
-        'YAPE/PLIN: 989613295'
-    ]
+const ORDEN_PAGO = {
+    ANCHO: 1080,
+    ALTO: 1350,
+    MARGEN: 70,
+    FUENTE: 'Arial, Helvetica, sans-serif',
+    AZUL: '#2e84c2',
+    NARANJA: '#f39325',
+    ROJO: '#c81e1e',
+    TEXTO: '#1f2937',
+    GRIS: '#6b7280',
 };
 
-/**
- * Convertir fecha a texto legible
- * Acepta formato dd/mm/yyyy o yyyy-mm-dd
- */
 function convertirFechaATexto(fecha) {
     const meses = [
-        'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-        'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+        'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+        'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
     ];
-
-    let dia, mes, anio;
-
-    // Si viene en formato dd/mm/yyyy
-    if (fecha.includes('/')) {
-        const partes = fecha.split('/');
-        dia = parseInt(partes[0], 10);
-        mes = meses[parseInt(partes[1], 10) - 1]; // Mes es 0-indexed
-        anio = parseInt(partes[2], 10);
-    } else {
-        // Si viene en formato yyyy-mm-dd o es objeto Date
-        const fechaObj = new Date(fecha);
-        dia = fechaObj.getDate();
-        mes = meses[fechaObj.getMonth()];
-        anio = fechaObj.getFullYear();
-    }
-
-    return `${dia} de ${mes} del ${anio}`;
+    const [dia, mes, anio] = fecha.split('/').map(Number);
+    return `${dia} de ${meses[mes - 1]} de ${anio}`;
 }
 
-/**
- * Generar canvas de orden de pago
- */
-async function generarCanvasOrdenPago(servicio) {
-    return new Promise((resolve) => {
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-
-        // Tamaño optimizado para WhatsApp (más compacto)
-        canvas.width = 600;
-        canvas.height = 380;
-
-        // Fondo blanco
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.FONDO_BLANCO;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Configurar fuentes
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-
-        // Título principal
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.PRIMARIO;
-        ctx.font = 'bold 20px Arial';
-        ctx.fillText('IMAGINATICS PERU SAC', 30, 25);
-
-        // Línea separadora
-        ctx.strokeStyle = CONFIG_IMAGINATICS.COLORES.PRIMARIO;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(30, 55);
-        ctx.lineTo(570, 55);
-        ctx.stroke();
-
-        // Texto principal
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.TEXTO_PRINCIPAL;
-        ctx.font = '16px Arial';
-        ctx.fillText('Queremos recordarte que tiene 1', 30, 70);
-        ctx.fillText('orden de pago que vence el dia', 30, 90);
-
-        // Fecha destacada
-        const fechaTexto = convertirFechaATexto(servicio.fecha_vencimiento_periodo_actual);
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.SECUNDARIO;
-        ctx.font = 'bold 22px Arial';
-        const fechaWidth = ctx.measureText(fechaTexto).width;
-        const centerX = (canvas.width - fechaWidth) / 2;
-        ctx.fillText(fechaTexto, centerX, 125);
-
-        // Marco para la fecha
-        ctx.strokeStyle = CONFIG_IMAGINATICS.COLORES.SECUNDARIO;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(centerX - 15, 120, fechaWidth + 30, 35);
-
-        // Información del cliente
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.TEXTO_SECUNDARIO;
-        ctx.font = '14px Arial';
-        ctx.fillText('Cliente: ' + servicio.empresa, 30, 175);
-        ctx.fillText('RUC: ' + servicio.ruc, 30, 195);
-        ctx.fillText('Monto a pagar: ' + servicio.moneda + ' ' + (servicio.saldo_restante ?? servicio.precio), 30, 215);
-
-        // Cuentas bancarias
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.PRIMARIO;
-        ctx.font = 'bold 14px Arial';
-        ctx.fillText('Realice su pago a las siguientes cuentas:', 30, 245);
-
-        ctx.fillStyle = CONFIG_IMAGINATICS.COLORES.TEXTO_SECUNDARIO;
-        ctx.font = '12px Arial';
-        CONFIG_IMAGINATICS.CUENTAS_BANCARIAS.forEach((cuenta, index) => {
-            ctx.fillText(cuenta, 30, 265 + (index * 18));
-        });
-
-        // Cargar imágenes (opcional)
-        let imagenesRestantes = 2;
-        function imagenCargada() {
-            imagenesRestantes--;
-            if (imagenesRestantes === 0) {
-                resolve(canvas);
-            }
-        }
-
-        // Logo (opcional - si no existe, continuar)
-        const logo = new Image();
-        logo.onload = function () {
-            try {
-                ctx.drawImage(logo, 480, 20, 100, 55);
-            } catch (e) {
-                console.warn('Error al dibujar logo:', e);
-            }
-            imagenCargada();
+// Cada imagen se pide una sola vez aunque se generen muchas órdenes.
+// Si falta o demora más de 5 segundos, la orden sale sin ella.
+const imagenesOrden = {};
+function cargarImagenOrden(src) {
+    return imagenesOrden[src] ??= new Promise((resolve) => {
+        const img = new Image();
+        const fallo = () => {
+            delete imagenesOrden[src];
+            resolve(null);
         };
-        logo.onerror = imagenCargada;
-        logo.src = '/logo.png';
-
-        // Mascota (opcional - si no existe, continuar)
-        const mascota = new Image();
-        mascota.onload = function () {
-            try {
-                ctx.drawImage(mascota, 450, 180, 130, 130);
-            } catch (e) {
-                console.warn('Error al dibujar mascota:', e);
-            }
-            imagenCargada();
-        };
-        mascota.onerror = imagenCargada;
-        mascota.src = '/mascota.png';
-
-        // Timeout de seguridad (resolver después de 3 segundos sin importar si las imágenes cargaron)
-        setTimeout(() => resolve(canvas), 3000);
+        const espera = setTimeout(fallo, 5000);
+        img.onload = () => { clearTimeout(espera); resolve(img); };
+        img.onerror = () => { clearTimeout(espera); fallo(); };
+        img.src = src;
     });
 }
 
-/**
- * Convertir canvas a base64
- * Usa JPEG con calidad 0.7 para reducir tamaño (igual que sistema monolítico)
- */
+// Dibuja sin deformar dentro de la caja; alinear: 0 izquierda, 1 derecha
+function dibujarContenida(ctx, img, x, y, ancho, alto, alinear = 0) {
+    if (!img) return;
+    const escala = Math.min(ancho / img.width, alto / img.height);
+    const w = img.width * escala;
+    const h = img.height * escala;
+    ctx.drawImage(img, x + (ancho - w) * alinear, y + (alto - h) / 2, w, h);
+}
+
+function cajaRedondeada(ctx, x, y, ancho, alto, radio, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, ancho, alto, radio);
+    ctx.fill();
+}
+
+function partirEnLineas(ctx, texto, ancho) {
+    const lineas = [];
+    let linea = '';
+    for (const palabra of texto.trim().split(/\s+/)) {
+        const prueba = linea ? `${linea} ${palabra}` : palabra;
+        if (linea && ctx.measureText(prueba).width > ancho) {
+            lineas.push(linea);
+            linea = palabra;
+        } else {
+            linea = prueba;
+        }
+    }
+    lineas.push(linea);
+    return lineas;
+}
+
+// Baja el tamaño de letra hasta que el texto entre en el ancho y las líneas dadas
+function ajustarTexto(ctx, texto, ancho, maxLineas, tamano, minimo) {
+    const { FUENTE } = ORDEN_PAGO;
+    let lineas;
+    for (; ; tamano -= 2) {
+        ctx.font = `bold ${tamano}px ${FUENTE}`;
+        lineas = partirEnLineas(ctx, texto, ancho);
+        const entra = lineas.length <= maxLineas && lineas.every((l) => ctx.measureText(l).width <= ancho);
+        if (entra || tamano <= minimo) return { lineas, tamano };
+    }
+}
+
+async function generarCanvasOrdenPago(servicio) {
+    const { ANCHO, ALTO, MARGEN, FUENTE, AZUL, NARANJA, ROJO, TEXTO, GRIS } = ORDEN_PAGO;
+    const cuentas = window.CUENTAS_PAGO?.[servicio.moneda || 'PEN'] || [];
+    if (!cuentas.length) throw new Error(`No hay cuentas de pago configuradas en ${servicio.moneda}`);
+
+    const [logo, mascota, ...logosPorCuenta] = await Promise.all([
+        cargarImagenOrden('/img/marca/logo.png'),
+        cargarImagenOrden('/mascota.png'),
+        ...cuentas.map((c) => Promise.all((c.logos || []).map(cargarImagenOrden))),
+    ]);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = ANCHO;
+    canvas.height = ALTO;
+    const ctx = canvas.getContext('2d');
+    const util = ANCHO - MARGEN * 2;
+    const centro = ANCHO / 2;
+
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, ANCHO, ALTO);
+
+    // Cabecera
+    ctx.fillStyle = AZUL;
+    ctx.fillRect(0, 0, ANCHO, 14);
+    ctx.fillStyle = NARANJA;
+    ctx.fillRect(ANCHO - 260, 0, 260, 14);
+    dibujarContenida(ctx, logo, MARGEN, 48, 240, 150);
+    dibujarContenida(ctx, mascota, ANCHO - MARGEN - 140, 38, 140, 170, 1);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = TEXTO;
+    ctx.font = `bold 50px ${FUENTE}`;
+    ctx.fillText('Orden de pago', centro + 30, 140);
+
+    // Cliente
+    ctx.textAlign = 'left';
+    ctx.fillStyle = TEXTO;
+    const nombre = ajustarTexto(ctx, servicio.empresa, util, 2, 44, 24);
+    let y = 285;
+    nombre.lineas.forEach((linea) => {
+        ctx.fillText(linea, MARGEN, y);
+        y += nombre.tamano * 1.2;
+    });
+    ctx.fillStyle = GRIS;
+    ctx.font = `32px ${FUENTE}`;
+    ctx.fillText(`RUC ${servicio.ruc}`, MARGEN, y + 4);
+
+    // Monto y vencimiento
+    const vencida = servicio.dias_hasta_vencer < 0;
+    const venceHoy = servicio.dias_hasta_vencer === 0;
+    const color = vencida ? ROJO : AZUL;
+    cajaRedondeada(ctx, MARGEN, 425, util, 310, 28, vencida ? '#fdf0f0' : '#edf5fb');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = GRIS;
+    ctx.font = `34px ${FUENTE}`;
+    ctx.fillText('Monto a pagar', centro, 485);
+    ctx.fillStyle = TEXTO;
+    ajustarTexto(ctx, servicio.monto_texto, util - 80, 1, 118, 60);
+    ctx.fillText(servicio.monto_texto, centro, 602);
+
+    const fecha = convertirFechaATexto(servicio.fecha_vencimiento_periodo_actual);
+    const aviso = (vencida ? 'Venció el ' : venceHoy ? 'Vence hoy, ' : 'Vence el ') + fecha;
+    ctx.font = `bold 36px ${FUENTE}`;
+    const anchoAviso = ctx.measureText(aviso).width + 72;
+    cajaRedondeada(ctx, centro - anchoAviso / 2, 640, anchoAviso, 66, 33, color);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(aviso, centro, 686);
+
+    // Cuentas
+    ctx.textAlign = 'left';
+    ctx.fillStyle = TEXTO;
+    ctx.font = `bold 34px ${FUENTE}`;
+    ctx.fillText('Cuentas para su pago', MARGEN, 800);
+
+    const inicio = 826;
+    const alto = Math.min(108, 432 / cuentas.length);
+    cuentas.forEach((cuenta, i) => {
+        const arriba = inicio + i * alto;
+        const medio = arriba + alto / 2;
+        cajaRedondeada(ctx, MARGEN, arriba + 14, 10, alto - 28, 5, cuenta.color);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = cuenta.color;
+        ctx.font = `bold 34px ${FUENTE}`;
+        ctx.fillText(cuenta.nombre, MARGEN + 34, medio + 12);
+        let x = MARGEN + 34 + ctx.measureText(cuenta.nombre).width + 22;
+        logosPorCuenta[i].forEach((img) => {
+            dibujarContenida(ctx, img, x, medio - 30, 60, 60);
+            x += 72;
+        });
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = TEXTO;
+        ctx.font = `bold 46px ${FUENTE}`;
+        ctx.fillText(cuenta.numero, ANCHO - MARGEN, medio + 16);
+
+        if (i < cuentas.length - 1) {
+            ctx.fillStyle = '#e5e7eb';
+            ctx.fillRect(MARGEN, arriba + alto - 1, util, 2);
+        }
+    });
+
+    // Pie
+    ctx.fillStyle = AZUL;
+    ctx.fillRect(0, ALTO - 74, ANCHO, 74);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `30px ${FUENTE}`;
+    ctx.fillText('No se olvide confirmar su pago  ·  Imaginatics Peru SAC', centro, ALTO - 27);
+
+    return canvas;
+}
+
 function canvasToBase64(canvas) {
-    return canvas.toDataURL('image/jpeg', 0.7);
+    return canvas.toDataURL('image/jpeg', 0.88);
 }

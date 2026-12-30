@@ -45,6 +45,17 @@ class EnviarOrdenPago implements ShouldQueue
             return;
         }
 
+        // Otro proceso ya lo tomó: no enviar dos veces
+        if ($trabajo->estado !== 'pendiente') {
+            return;
+        }
+
+        if ($motivo = $trabajo->motivoParaNoEnviar()) {
+            $trabajo->update(['estado' => 'cancelado', 'mensaje_error' => $motivo]);
+            $this->actualizarSesion($trabajo->sesion_id, false);
+            return;
+        }
+
         // Marcar como procesando
         $trabajo->update([
             'estado' => 'procesando',

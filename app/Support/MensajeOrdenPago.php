@@ -23,8 +23,10 @@ class MensajeOrdenPago
     {
         $razonSocial = trim($servicio->cliente->razon_social);
 
-        $simbolo = $servicio->moneda === 'PEN' ? 'S/' : $servicio->moneda;
-        $monto = $simbolo . ' ' . number_format($servicio->precio - $servicio->monto_abonado, 2, '.', '');
+        $monto = self::monto($servicio);
+        $cuentas = collect(config('cobranza.cuentas')[$servicio->moneda ?? 'PEN'])
+            ->map(fn (array $cuenta) => "{$cuenta['nombre']}: {$cuenta['numero']}")
+            ->implode("\n");
 
         $vencimiento = Carbon::parse($servicio->fecha_vencimiento);
         $fecha = $vencimiento->format('d/m/Y');
@@ -46,12 +48,23 @@ class MensajeOrdenPago
 
         {$recordatorio}
 
-        Nada mejor que llevar tus cuentas al día, por eso no olvides realizar el pago a las cuentas indicadas en la imagen y evite los cortes de sistema. ¡Que tengas un feliz día!
+        Nada mejor que llevar tus cuentas al día, por eso no olvides realizar el pago y evite los cortes de sistema. ¡Que tengas un feliz día!
+
+        Cuentas para su pago:
+        {$cuentas}
 
         PD: No se olvide confirmar su pago.
 
         Saludos,
         Equipo de Cobranza de Imaginatics Peru SAC
         TEXTO;
+    }
+
+    /** Saldo por cobrar con su símbolo, igual en el texto y en la imagen */
+    public static function monto(ServicioContratado $servicio): string
+    {
+        $simbolo = ($servicio->moneda ?? 'PEN') === 'PEN' ? 'S/' : $servicio->moneda;
+
+        return $simbolo . ' ' . number_format($servicio->precio - $servicio->monto_abonado, 2, '.', '');
     }
 }

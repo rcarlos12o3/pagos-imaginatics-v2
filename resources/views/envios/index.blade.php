@@ -16,6 +16,23 @@
     busqueda: '',
     modalConfirmacion: false,
     serviciosAEnviar: [],
+    vistaPrevia: null,
+    vistaPreviaImagen: '',
+    vistaPreviaError: '',
+
+    async verVistaPrevia(servicio) {
+        this.vistaPrevia = servicio;
+        this.vistaPreviaImagen = '';
+        this.vistaPreviaError = '';
+        try {
+            const imagen = canvasToBase64(await generarCanvasOrdenPago(servicio));
+            // Pudo cerrarse o abrirse otra mientras se generaba
+            if (this.vistaPrevia?.contrato_id === servicio.contrato_id) this.vistaPreviaImagen = imagen;
+        } catch (error) {
+            console.error('Error:', error);
+            if (this.vistaPrevia?.contrato_id === servicio.contrato_id) this.vistaPreviaError = 'No se pudo generar la imagen: ' + error.message;
+        }
+    },
 
     async cargarServiciosPendientes() {
         this.cargando = true;
@@ -82,6 +99,8 @@
         this.progreso = 10;
         this.progresoTexto = 'Generando imágenes de órdenes de pago...';
 
+        let agregados = 0;
+        const omitidos = [];
         try {
             const serviciosConImagenes = [];
 
@@ -106,31 +125,46 @@
             this.progresoTexto = 'Enviando a la cola de procesamiento...';
             this.progreso = 80;
 
-            const response = await fetch('/api/op/enviar-ordenes', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').getAttribute('content')
-                },
-                body: JSON.stringify({ servicios: serviciosConImagenes })
-            });
+            // De 5 en 5: cada imagen pesa unos 200 KB y PHP suele limitar la petición a 2 MB
+            const porTanda = 5;
+            let sesionId = null;
+            let delay = 0;
+            for (let i = 0; i < serviciosConImagenes.length; i += porTanda) {
+                const response = await fetch('/api/op/enviar-ordenes', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').getAttribute('content')
+                    },
+                    body: JSON.stringify({
+                        servicios: serviciosConImagenes.slice(i, i + porTanda),
+                        sesion_id: sesionId,
+                        delay_inicial: delay
+                    })
+                });
 
-            const data = await response.json();
+                const data = await response.json();
+                if (!data.success) {
+                    throw new Error(data.error || data.message || 'Error al enviar órdenes');
+                }
 
-            if (data.success) {
-                this.progreso = 100;
-                this.progresoTexto = '✅ Órdenes agregadas a la cola exitosamente';
-
-                alert(`✅ ${data.data.trabajos_agregados} órdenes agregadas a la cola de envío\\n\\nSerán procesadas en segundo plano.\\n\\nPuedes ver el progreso en Historial.`);
-
-                // Redirigir al historial para monitorear
-                window.location.href = '/historial?sesion=' + data.data.sesion_id;
-            } else {
-                throw new Error(data.error || 'Error al enviar órdenes');
+                sesionId = data.data.sesion_id;
+                delay = data.data.delay_acumulado;
+                agregados += data.data.trabajos_agregados;
+                omitidos.push(...data.data.omitidos);
+                this.progreso = Math.round(80 + 20 * Math.min(1, (i + porTanda) / serviciosConImagenes.length));
             }
+
+            this.progresoTexto = '✅ Órdenes agregadas a la cola exitosamente';
+            alert(`✅ ${agregados} órdenes agregadas a la cola de envío\\n\\nSerán procesadas en segundo plano.\\n\\nPuedes ver el progreso en Historial.` + (omitidos.length ? `\\n\\nNo se enviaron:\\n- ${omitidos.join('\\n- ')}` : ''));
+
+            // Redirigir al historial para monitorear
+            window.location.href = '/historial?sesion=' + sesionId;
         } catch (error) {
             console.error('Error:', error);
-            alert('❌ Error al enviar: ' + error.message);
+            alert('❌ Error al enviar: ' + error.message + (agregados ? ` (${agregados} órdenes sí quedaron en la cola)` : ''));
+            if (agregados) this.cargarServiciosPendientes();
             this.enviando = false;
             this.progreso = 0;
             this.progresoTexto = '';
@@ -152,7 +186,8 @@
             'dentro_del_plazo_ideal': 'En Plazo Ideal',
             'fuera_del_plazo': 'Atrasado',
             'pendiente': 'Pendiente',
-            'ya_enviado': 'Ya Enviado'
+            'ya_enviado': 'Ya Enviado',
+            'envio_inmediato': 'Plan migrado'
         };
         return nombres[estado] || estado;
     }
@@ -335,6 +370,7 @@
                             <td class="px-6 py-4 whitespace-nowrap">
                                 <div class="text-sm font-medium text-gray-900" x-text="servicio.empresa"></div>
                                 <div class="text-sm text-gray-500" x-text="servicio.ruc"></div>
+                                <button type="button" @click="verVistaPrevia(servicio)" class="mt-1 text-sm font-medium text-blue-600 hover:text-blue-800">Vista previa</button>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900" x-text="servicio.servicio_nombre"></td>
                             <td class="px-6 py-4 whitespace-nowrap">
@@ -378,7 +414,7 @@
             </div>
             <div class="flex items-center gap-2">
                 <span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">Ya Enviado</span>
-                <span class="text-xs text-gray-600">Ya se envió este periodo</span>
+                <span class="text-xs text-gray-600">Ya se envió hoy</span>
             </div>
         </div>
     </div>
@@ -403,7 +439,7 @@
                 </div>
                 <div>
                     <h3 class="text-lg font-semibold text-gray-900">Confirmar Envío</h3>
-                    <p class="text-sm text-gray-500">Se enviarán órdenes de pago a los siguientes clientes</p>
+                    <p class="text-sm text-gray-500">Se enviará una orden por cada servicio</p>
                 </div>
             </div>
 
@@ -414,11 +450,12 @@
                         <span class="flex-shrink-0 w-6 h-6 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-xs font-medium" x-text="index + 1"></span>
                         <div class="flex-1 min-w-0">
                             <p class="text-sm font-medium text-gray-900 truncate" x-text="servicio.empresa"></p>
-                            <p class="text-xs text-gray-500" x-text="servicio.ruc + ' • ' + servicio.moneda + ' ' + servicio.saldo_restante"></p>
+                            <p class="text-xs text-gray-500" x-text="servicio.servicio_nombre + ' • vence ' + servicio.fecha_vencimiento_periodo_actual + ' • ' + servicio.moneda + ' ' + servicio.saldo_restante"></p>
                         </div>
                         <span class="flex-shrink-0 text-xs px-2 py-1 rounded-full"
                               :class="servicio.dias_hasta_vencer < 0 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'"
                               x-text="servicio.dias_hasta_vencer < 0 ? 'Vencido' : 'En plazo'"></span>
+                        <button type="button" @click="verVistaPrevia(servicio)" class="flex-shrink-0 text-xs font-medium text-blue-600 hover:text-blue-800">Ver</button>
                     </div>
                 </template>
             </div>
@@ -434,7 +471,7 @@
                                   x-text="'S/ ' + serviciosAEnviar.filter(s => s.moneda === 'PEN').reduce((acc, s) => acc + parseFloat(s.saldo_restante || 0), 0).toFixed(2)">
                             </span>
                             <span class="text-xs text-blue-500"
-                                  x-text="'(' + serviciosAEnviar.filter(s => s.moneda === 'PEN').length + ' cliente' + (serviciosAEnviar.filter(s => s.moneda === 'PEN').length !== 1 ? 's' : '') + ')'">
+                                  x-text="'(' + serviciosAEnviar.filter(s => s.moneda === 'PEN').length + (serviciosAEnviar.filter(s => s.moneda === 'PEN').length !== 1 ? ' órdenes)' : ' orden)')">
                             </span>
                         </div>
                     </template>
@@ -445,7 +482,7 @@
                                   x-text="'$ ' + serviciosAEnviar.filter(s => s.moneda === 'USD').reduce((acc, s) => acc + parseFloat(s.saldo_restante || 0), 0).toFixed(2)">
                             </span>
                             <span class="text-xs text-green-600"
-                                  x-text="'(' + serviciosAEnviar.filter(s => s.moneda === 'USD').length + ' cliente' + (serviciosAEnviar.filter(s => s.moneda === 'USD').length !== 1 ? 's' : '') + ')'">
+                                  x-text="'(' + serviciosAEnviar.filter(s => s.moneda === 'USD').length + (serviciosAEnviar.filter(s => s.moneda === 'USD').length !== 1 ? ' órdenes)' : ' orden)')">
                             </span>
                         </div>
                     </template>
@@ -455,7 +492,7 @@
             <!-- Footer -->
             <div class="px-6 py-4 bg-gray-50 rounded-b-xl flex items-center justify-between">
                 <div class="text-sm text-gray-600">
-                    Total: <span class="font-semibold text-gray-900" x-text="serviciosAEnviar.length"></span> clientes
+                    Total: <span class="font-semibold text-gray-900" x-text="serviciosAEnviar.length"></span> <span x-text="serviciosAEnviar.length === 1 ? 'orden' : 'órdenes'"></span>
                 </div>
                 <div class="flex gap-3">
                     <button @click="modalConfirmacion = false"
@@ -473,6 +510,31 @@
             </div>
         </div>
     </div>
+
+    <!-- Vista previa: la misma imagen y el mismo texto que recibe el cliente -->
+    <div x-show="vistaPrevia" x-cloak
+         class="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4"
+         role="dialog" aria-modal="true" aria-label="Vista previa del envío"
+         @click.self="vistaPrevia = null"
+         @keydown.escape.window="vistaPrevia = null">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-full flex flex-col">
+            <div class="px-5 py-3 border-b border-gray-200 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h3 class="text-base font-semibold text-gray-900">Vista previa</h3>
+                    <p class="text-xs text-gray-500 truncate" x-text="'Para ' + (vistaPrevia?.whatsapp || 'cliente sin WhatsApp')"></p>
+                </div>
+                <button type="button" @click="vistaPrevia = null" class="px-3 py-2 text-sm font-medium text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300">Cerrar</button>
+            </div>
+            <div class="p-4 overflow-y-auto bg-gray-100 rounded-b-xl">
+                <div class="bg-white rounded-lg shadow-sm p-2">
+                    <img x-show="vistaPreviaImagen" :src="vistaPreviaImagen" alt="Imagen de la orden de pago" class="w-full rounded">
+                    <p x-show="!vistaPreviaImagen && !vistaPreviaError" class="py-12 text-center text-sm text-gray-500">Generando imagen...</p>
+                    <p x-show="vistaPreviaError" class="py-12 text-center text-sm text-red-600" x-text="vistaPreviaError"></p>
+                    <p class="p-2 text-sm text-gray-900 whitespace-pre-line break-words" x-text="vistaPrevia?.mensaje"></p>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <style>
@@ -480,7 +542,8 @@
 </style>
 
 @push('scripts')
-<script src="/js/orden-pago.js"></script>
+<script>window.CUENTAS_PAGO = @json(config('cobranza.cuentas'));</script>
+<script src="/js/orden-pago.js?v={{ filemtime(public_path('js/orden-pago.js')) }}"></script>
 @endpush
 
 @endsection
